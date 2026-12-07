@@ -1,5 +1,11 @@
 package com.fortechz.apexdrive.ui.components
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,8 +24,10 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -73,8 +81,19 @@ fun Pill(text: String, on: Boolean = false, color: Color? = null, onClick: () ->
 }
 
 @Composable
-fun Dot(color: Color) {
-    Box(Modifier.size(9.dp).background(color, CircleShape))
+fun Dot(color: Color, blink: Boolean = false) {
+    if (blink) {
+        // Fades on and off about once a second to show something needs attention.
+        val alpha by rememberInfiniteTransition(label = "dotBlink").animateFloat(
+            initialValue = 1f,
+            targetValue = 0.15f,
+            animationSpec = infiniteRepeatable(tween(500, easing = LinearEasing), RepeatMode.Reverse),
+            label = "dotAlpha",
+        )
+        Box(Modifier.size(9.dp).alpha(alpha).background(color, CircleShape))
+    } else {
+        Box(Modifier.size(9.dp).background(color, CircleShape))
+    }
 }
 
 /** Card used on the list screens. */

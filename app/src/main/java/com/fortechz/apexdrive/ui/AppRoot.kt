@@ -137,7 +137,7 @@ private fun BottomBar(d: DashData, mode: ThemeMode, night: Boolean, onMode: (The
                 d.tripActive -> p.green to "TRIP ${SimpleDateFormat("HH:mm", Locale.US).format(Date(d.tripStart))} · ${fmt1(d.tripKm)} KM"
                 else -> p.muted to "READY · TRIP STARTS WHEN YOU DRIVE"
             }
-            Dot(color)
+            Dot(color, blink = !d.gpsFix)
             Spacer(Modifier.width(10.dp))
             Label(text)
         }
