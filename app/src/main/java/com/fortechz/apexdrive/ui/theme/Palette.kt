@@ -8,7 +8,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 
-/** All colours for one look: factory-style black, white and grey, with red kept for warnings. */
+/** All colours for one look. Day: factory-style white and grey, red for warnings. Night: all red, BMW-style. */
 data class DashPalette(
     val isNight: Boolean,
     val bg: Color,
@@ -65,31 +65,34 @@ val DayPalette = DashPalette(
     glow = null,
 )
 
-/** Same look, dimmed so it doesn't dazzle at night. */
+/**
+ * Night: everything lit in red, like BMW instrument lighting. Warnings stand out in
+ * white (danger) and amber (low), since red is used for everything else.
+ */
 val NightPalette = DashPalette(
     isNight = true,
     bg = Color(0xFF000000),
-    tileTop = Color(0xFF17181A),
-    tileBottom = Color(0xFF030303),
-    tileBorder = Color(0xFF141415),
-    tileHighlight = Color(0xFF3C3D40),
-    track = Color(0xFF0A0A0B),
-    fill = listOf(Color(0xFF1C1D1F), Color(0xFF606266), Color(0xFFBDBEC0)),
-    pointer = Color(0xFFBDBEC0),
-    tick = Color(0xFF9A9B9E),
-    label = Color(0xFF9A9B9E),
-    value = Color(0xFFCFD0D2),
-    unit = Color(0xFF8A8B8E),
-    title = Color(0xFF9A9B9E),
-    text = Color(0xFFC4C5C7),
-    muted = Color(0xFF606266),
-    accent = Color(0xFFB8101A),
-    red = Color(0xFFB8282C),
-    yellow = Color(0xFFA8661F),
-    green = Color(0xFF2E8A50),
-    barUp = Color(0xFF9A9B9E),
-    barDown = Color(0xFF55575A),
-    pillBorder = Color(0xFF26272A),
+    tileTop = Color(0xFF161212),
+    tileBottom = Color(0xFF030202),
+    tileBorder = Color(0xFF150D0C),
+    tileHighlight = Color(0xFF4A1E18),
+    track = Color(0xFF0C0605),
+    fill = listOf(Color(0xFF2A0804), Color(0xFF9E1E0E), Color(0xFFFF3A1F)),
+    pointer = Color(0xFFFF3A1F),
+    tick = Color(0xFFE0321A),
+    label = Color(0xFFE0321A),
+    value = Color(0xFFFF4326),
+    unit = Color(0xFFC22C17),
+    title = Color(0xFFE0321A),
+    text = Color(0xFFFF4326),
+    muted = Color(0xFF8E2112),
+    accent = Color(0xFFFF3A1F),
+    red = Color(0xFFF2F2F2),
+    yellow = Color(0xFFFF9A2E),
+    green = Color(0xFFE0321A),
+    barUp = Color(0xFFE0321A),
+    barDown = Color(0xFF8E2112),
+    pillBorder = Color(0xFF3A1510),
     glow = null,
 )
 
