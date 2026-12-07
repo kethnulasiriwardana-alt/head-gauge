@@ -142,7 +142,7 @@ class TrackingService : Service(), LocationListener {
     private fun adaptRate() {
         val s = TripTracker.state.value
         val now = SystemClock.elapsedRealtime()
-        val parked = !s.tripActive && s.speedKmh < TripTracker.STOP_SPEED_KMH
+        val parked = !s.tripActive && s.speedKmh < TripTracker.STOP_SPEED_KMH && !PerfTimer.wantsFastGps
         if (!parked) {
             parkedSince = 0L
             if (intervalMs != FAST_INTERVAL_MS) requestUpdates(FAST_INTERVAL_MS)

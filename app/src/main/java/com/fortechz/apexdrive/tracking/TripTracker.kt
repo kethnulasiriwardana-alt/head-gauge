@@ -84,6 +84,7 @@ object TripTracker {
         }
         if (speedMs * 3.6 < 1.5) speedMs = 0.0 // GPS jitter while parked
         val speedKmh = speedMs * 3.6
+        PerfTimer.onFix(fixTime, speedKmh)
 
         // Acceleration in g, lightly smoothed.
         smoothG = if (dt in 0.2..5.0) {
@@ -163,6 +164,7 @@ object TripTracker {
 
     @Synchronized
     fun gpsLost() {
+        PerfTimer.gpsLost()
         val s = _state.value
         if (!s.gpsFix && s.speedKmh == 0.0) return  // already showing it; don't redraw
         _state.value = s.copy(gpsFix = false, speedKmh = 0.0, accelG = 0.0)

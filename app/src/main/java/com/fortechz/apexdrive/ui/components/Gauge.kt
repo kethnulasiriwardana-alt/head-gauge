@@ -7,11 +7,17 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -108,6 +114,16 @@ fun DrawScope.text(
 /**
  * Round gauge in a factory-display style: dark track, white gradient fill up to the value,
  * thin white ticks, red/amber warning strips, and the reading in the middle.
+ *
+ * Built for smoothness on slow head units:
+ *  • The needle springs to each new reading instead of jumping once a second with the GPS.
+ *    The animated value is read only while drawing, so each frame just redraws the gauge
+ *    without rebuilding any of the screen.
+ *  • The gauge is drawn in three layers. The two that don't move (track; ticks, labels and
+ *    title) are recorded once and reused, so every frame only draws the fill and the reading.
+ *
+ * [liveText] formats the animated value for the reading, so the number counts smoothly
+ * with the needle; without it [valueText] is shown as given.
  */
 @Composable
 fun Gauge(
@@ -126,95 +142,123 @@ fun Gauge(
     bigSize: Float = 54f,
     ends: Pair<String, String>? = null,
     leftEndColor: Color? = null,
+    liveText: ((Double) -> String)? = null,
 ) {
     val p = LocalPalette.current
     val fonts = rememberGaugeFonts()
-    Tile(modifier) {
-        Canvas(Modifier.fillMaxSize()) {
+    val geo = remember(min, max) { GaugeGeo(min, max) }
+    val needle = animateFloatAsState(
+        targetValue = value.coerceIn(min, max).toFloat(),
+        animationSpec = spring(dampingRatio = 1f, stiffness = Spring.StiffnessVeryLow),
+        label = "needle",
+    )
+
+    // Bottom layer: the empty track. Recorded again only if the theme changes.
+    val trackLayer = remember(p, geo) {
+        Modifier.fillMaxSize().graphicsLayer().drawBehind {
             val d = Design(this)
-            val cx = 196f; val cy = 174f; val r1 = 104f; val r0 = 66f
-            val a0 = 168f; val sweep = 204f
-            fun ang(v: Double) = a0 + sweep * ((v.coerceIn(min, max) - min) / (max - min)).toFloat()
-
-            fun arc(r: Float, start: Float, sw: Float, width: Float, brush: Brush? = null, color: Color = Color.Unspecified) {
-                val tl = Offset(d.x(cx - r), d.y(cy - r))
-                val sz = Size(2 * r * d.s, 2 * r * d.s)
-                val st = Stroke(width = width * d.s, cap = StrokeCap.Butt)
-                if (brush != null) drawArc(brush, start, sw, false, tl, sz, style = st)
-                else drawArc(color, start, sw, false, tl, sz, style = st)
-            }
-
-            val mid = (r0 + r1) / 2f
-            val band = r1 - r0
-            // Track, with a fine edge on the inside like a factory gauge
-            arc(mid, a0, sweep, band, color = p.track)
-            arc(r0 - 1f, a0, sweep, 1.2f, color = p.tileHighlight.copy(alpha = 0.6f))
-
-            // Value fill: dark where it starts, bright white at the reading
-            val va = ang(value)
-            if (va > a0) {
-                val fillBrush = Brush.linearGradient(
-                    p.fill,
-                    start = d.pt(cx, cy, mid, a0),
-                    end = d.pt(cx, cy, mid, va),
-                )
-                arc(mid, a0, va - a0, band, brush = fillBrush)
-            }
-
-            // Warning zones: a narrow strip along the outer edge of the track (no green, only red/amber)
-            zones.filter { it.kind != ZoneKind.GREEN }.forEach { z ->
-                val s0 = ang(z.from)
-                arc(r1 - 5f, s0, ang(z.to) - s0, 10f, color = p.zoneColor(z.kind))
-            }
-
-            // Ticks + labels: thin, even, white
-            val halfSteps = divisions * 2
-            for (i in 0..halfSteps) {
-                val v = min + (max - min) * i / halfSteps
-                val a = ang(v)
-                val major = i % 2 == 0
-                drawLine(
-                    p.tick,
-                    d.pt(cx, cy, r1 + 8f, a),
-                    d.pt(cx, cy, r1 + if (major) 22f else 16f, a),
-                    strokeWidth = (if (major) 2.6f else 1.6f) * d.s,
-                    cap = StrokeCap.Butt,
-                )
-                if (major) {
-                    val lb = labels.getOrNull(i / 2)
-                    if (!lb.isNullOrEmpty()) {
-                        val o = Offset(cx + (r1 + 38f) * cos(Math.toRadians(a.toDouble())).toFloat(),
-                            cy + (r1 + 38f) * sin(Math.toRadians(a.toDouble())).toFloat())
-                        text(d, lb, o.x, o.y + 6f, 17f, p.label, fonts.sans)
-                    }
-                }
-            }
-
-            // Readout
-            if (unit != null) text(d, unit, cx, cy - 46f, 15f, p.unit, fonts.sans)
-            text(d, valueText, cx, cy + 4f, bigSize * 0.8f, p.value, fonts.num)
-            if (sub != null) text(d, sub, cx, cy + 30f, 11f, subColor ?: p.muted, fonts.sans, spacing = 0.06f)
-            text(d, title, cx, Design.H - 14f, 16f, p.title, fonts.sans, spacing = 0.04f)
-
-            if (ends != null) {
-                val l = Offset(cx + (r1 + 16f) * cos(Math.toRadians(a0.toDouble())).toFloat(),
-                    cy + (r1 + 16f) * sin(Math.toRadians(a0.toDouble())).toFloat())
-                val r = Offset(cx + (r1 + 16f) * cos(Math.toRadians((a0 + sweep).toDouble())).toFloat(),
-                    cy + (r1 + 16f) * sin(Math.toRadians((a0 + sweep).toDouble())).toFloat())
-                text(d, ends.first, l.x - 6f, l.y + 26f, 17f, leftEndColor ?: p.label, fonts.sans)
-                text(d, ends.second, r.x + 6f, r.y + 26f, 17f, p.label, fonts.sans)
+            with(geo) {
+                arc(d, MID, A0, SWEEP, BAND, color = p.track)
+                arc(d, R0 - 1f, A0, SWEEP, 1.2f, color = p.tileHighlight.copy(alpha = 0.6f))
             }
         }
     }
+
+    // Top layer: warning strips, ticks, labels, unit and title. Recorded again only if one of them changes.
+    val scaleLayer = remember(p, geo, divisions, labels, zones, unit, title, ends, leftEndColor) {
+        Modifier.fillMaxSize().graphicsLayer().drawBehind {
+            val d = Design(this)
+            with(geo) {
+                zones.filter { it.kind != ZoneKind.GREEN }.forEach { z ->
+                    val s0 = ang(z.from)
+                    arc(d, R1 - 5f, s0, ang(z.to) - s0, 10f, color = p.zoneColor(z.kind))
+                }
+                val halfSteps = divisions * 2
+                for (i in 0..halfSteps) {
+                    val a = ang(min + (max - min) * i / halfSteps)
+                    val major = i % 2 == 0
+                    drawLine(
+                        p.tick,
+                        d.pt(CX, CY, R1 + 8f, a),
+                        d.pt(CX, CY, R1 + if (major) 22f else 16f, a),
+                        strokeWidth = (if (major) 2.6f else 1.6f) * d.s,
+                        cap = StrokeCap.Butt,
+                    )
+                    if (major) {
+                        val lb = labels.getOrNull(i / 2)
+                        if (!lb.isNullOrEmpty()) {
+                            val rad = Math.toRadians(a.toDouble())
+                            text(d, lb, CX + (R1 + 38f) * cos(rad).toFloat(), CY + (R1 + 38f) * sin(rad).toFloat() + 6f,
+                                17f, p.label, fonts.sans)
+                        }
+                    }
+                }
+                if (unit != null) text(d, unit, CX, CY - 46f, 15f, p.unit, fonts.sans)
+                text(d, title, CX, Design.H - 14f, 16f, p.title, fonts.sans, spacing = 0.04f)
+                if (ends != null) {
+                    val l = Math.toRadians(A0.toDouble())
+                    val r = Math.toRadians((A0 + SWEEP).toDouble())
+                    text(d, ends.first, CX + (R1 + 16f) * cos(l).toFloat() - 6f, CY + (R1 + 16f) * sin(l).toFloat() + 26f,
+                        17f, leftEndColor ?: p.label, fonts.sans)
+                    text(d, ends.second, CX + (R1 + 16f) * cos(r).toFloat() + 6f, CY + (R1 + 16f) * sin(r).toFloat() + 26f,
+                        17f, p.label, fonts.sans)
+                }
+            }
+        }
+    }
+
+    Tile(modifier) {
+        Spacer(trackLayer)
+        // Middle layer: the only one redrawn while the needle moves.
+        Spacer(
+            Modifier.fillMaxSize().graphicsLayer().drawBehind {
+                val d = Design(this)
+                val v = needle.value.toDouble()
+                with(geo) {
+                    val va = ang(v)
+                    if (va > A0 + 0.1f) {
+                        val fillBrush = Brush.linearGradient(p.fill, start = d.pt(CX, CY, MID, A0), end = d.pt(CX, CY, MID, va))
+                        arc(d, MID, A0, va - A0, BAND, brush = fillBrush)
+                    }
+                    text(d, liveText?.invoke(v) ?: valueText, CX, CY + 4f, bigSize * 0.8f, p.value, fonts.num)
+                    if (sub != null) text(d, sub, CX, CY + 30f, 11f, subColor ?: p.muted, fonts.sans, spacing = 0.06f)
+                }
+            }
+        )
+        Spacer(scaleLayer)
+    }
 }
+
+/** Gauge geometry on the 392×262 design canvas. */
+private class GaugeGeo(val min: Double, val max: Double) {
+    fun ang(v: Double) = A0 + SWEEP * ((v.coerceIn(min, max) - min) / (max - min)).toFloat()
+
+    fun DrawScope.arc(d: Design, r: Float, start: Float, sw: Float, width: Float, brush: Brush? = null, color: Color = Color.Unspecified) {
+        val tl = Offset(d.x(CX - r), d.y(CY - r))
+        val sz = Size(2 * r * d.s, 2 * r * d.s)
+        val st = Stroke(width = width * d.s, cap = StrokeCap.Butt)
+        if (brush != null) drawArc(brush, start, sw, false, tl, sz, style = st)
+        else drawArc(color, start, sw, false, tl, sz, style = st)
+    }
+}
+
+private const val CX = 196f
+private const val CY = 174f
+private const val R1 = 104f
+private const val R0 = 66f
+private const val A0 = 168f
+private const val SWEEP = 204f
+private const val MID = (R0 + R1) / 2f
+private const val BAND = R1 - R0
 
 /** Bar history of acceleration (up) and braking (down) from GPS, with the current g and score. */
 @Composable
 fun AccelBars(history: List<Double>, currentG: Double, score: Int, scoreColor: Color, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
     val fonts = rememberGaugeFonts()
-    Tile(modifier) {
-        Canvas(Modifier.fillMaxSize()) {
+    // The frame, axis and titles never move: record them once.
+    val frame = remember(p) {
+        Modifier.fillMaxSize().graphicsLayer().drawBehind {
             val d = Design(this)
             val x0 = 70f; val top = 40f; val bot = 198f; val mid = (top + bot) / 2f
             text(d, "ACC", x0 - 12f, top + 6f, 15f, p.label, fonts.sans, Paint.Align.RIGHT)
@@ -228,7 +272,15 @@ fun AccelBars(history: List<Double>, currentG: Double, score: Int, scoreColor: C
             drawRect(p.tileBorder, Offset(d.x(x0 + 30f), d.y(top)), Size(180f * d.s, (bot - top) * d.s),
                 style = Stroke(1.5f * d.s))
             drawLine(p.muted, Offset(d.x(x0 + 30f), d.y(mid)), Offset(d.x(x0 + 210f), d.y(mid)), strokeWidth = 1.5f * d.s)
-
+            text(d, "G", x0 + 262f, mid + 18f, 14f, p.unit, fonts.sans)
+            text(d, "ACCEL / BRAKE", Design.W / 2f, Design.H - 14f, 16f, p.title, fonts.sans, spacing = 0.04f)
+        }
+    }
+    Tile(modifier) {
+        Spacer(frame)
+        Canvas(Modifier.fillMaxSize().graphicsLayer()) {
+            val d = Design(this)
+            val x0 = 70f; val top = 40f; val bot = 198f; val mid = (top + bot) / 2f
             val bars = history.takeLast(14)
             bars.forEachIndexed { i, g ->
                 val h = (kotlin.math.abs(g) / 0.5).coerceAtMost(1.0).toFloat() * (mid - top)
@@ -245,9 +297,7 @@ fun AccelBars(history: List<Double>, currentG: Double, score: Int, scoreColor: C
 
             text(d, String.format(java.util.Locale.US, "%.2f", kotlin.math.abs(currentG)), x0 + 262f, mid - 4f, 38f,
                 p.value, fonts.num)
-            text(d, "G", x0 + 262f, mid + 18f, 14f, p.unit, fonts.sans)
             text(d, "SCORE $score", x0 + 262f, mid + 44f, 11f, scoreColor, fonts.sans, spacing = 0.06f)
-            text(d, "ACCEL / BRAKE", Design.W / 2f, Design.H - 14f, 16f, p.title, fonts.sans, spacing = 0.04f)
         }
     }
 }

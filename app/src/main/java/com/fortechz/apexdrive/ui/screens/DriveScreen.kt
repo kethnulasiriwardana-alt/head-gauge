@@ -19,6 +19,7 @@ import com.fortechz.apexdrive.ui.components.ZoneKind
 import com.fortechz.apexdrive.ui.theme.LocalPalette
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 /** The main 3×2 gauge grid. */
 @Composable
@@ -35,6 +36,7 @@ fun DriveScreen(d: DashData) {
                 title = "SPEED", min = 0.0, max = 220.0, value = d.speedKmh, divisions = 11,
                 labels = listOf("0", "", "40", "", "80", "", "120", "", "160", "", "200", ""),
                 valueText = fmt0(d.speedKmh), unit = "km/h", bigSize = 62f,
+                liveText = { it.roundToInt().toString() },   // digits count with the needle
                 zones = listOf(Zone(180.0, 220.0, ZoneKind.RED)),
                 sub = if (!d.gpsFix) "NO GPS" else if (over) "OVER LIMIT ${d.speedLimit}" else "LIMIT ${d.speedLimit}",
                 subColor = if (!d.gpsFix) p.yellow else if (over) p.red else p.muted,

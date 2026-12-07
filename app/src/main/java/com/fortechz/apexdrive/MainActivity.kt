@@ -40,6 +40,8 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent { AppRoot(vm, ::startTracking) }
+        // The app paints its own black background, so don't also fill the window behind it each frame.
+        window.setBackgroundDrawable(null)
 
         if (hasLocation()) startTracking() else askPermissions()
     }

@@ -43,6 +43,7 @@ import com.fortechz.apexdrive.data.ThemeMode
 import com.fortechz.apexdrive.logic.DashData
 import com.fortechz.apexdrive.logic.SunCalc
 import com.fortechz.apexdrive.logic.buildDash
+import com.fortechz.apexdrive.logic.fuelHistory
 import com.fortechz.apexdrive.logic.fmt1
 import com.fortechz.apexdrive.ui.components.Dot
 import com.fortechz.apexdrive.ui.components.GpsIcon
@@ -50,6 +51,7 @@ import com.fortechz.apexdrive.ui.components.Label
 import com.fortechz.apexdrive.ui.components.Pill
 import com.fortechz.apexdrive.ui.screens.DriveScreen
 import com.fortechz.apexdrive.ui.screens.FuelScreen
+import com.fortechz.apexdrive.ui.screens.PerfScreen
 import com.fortechz.apexdrive.ui.screens.RemindersScreen
 import com.fortechz.apexdrive.ui.screens.SettingsScreen
 import com.fortechz.apexdrive.ui.screens.TripsScreen
@@ -62,7 +64,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-enum class Tab(val label: String) { DRIVE("DRIVE"), TRIPS("TRIPS"), FUEL("FUEL"), SERVICE("SERVICE"), DOCS("DOCS"), SETTINGS("SETTINGS") }
+enum class Tab(val label: String) { DRIVE("DRIVE"), PERF("0–100"), TRIPS("TRIPS"), FUEL("FUEL"), SERVICE("SERVICE"), DOCS("DOCS"), SETTINGS("SETTINGS") }
 
 @Composable
 fun AppRoot(vm: MainViewModel, onStartTracking: () -> Unit) {
@@ -79,9 +81,10 @@ fun AppRoot(vm: MainViewModel, onStartTracking: () -> Unit) {
         ThemeMode.NIGHT -> true
         ThemeMode.AUTO -> SunCalc.isNight(now, live.lat ?: settings.lastLat, live.lon ?: settings.lastLon)
     }
-    // Worked out again only when one of its inputs changes, not on every redraw.
-    val dash = remember(live, settings, fills, trips, reminders, temp, now) {
-        buildDash(live, settings, fills, trips, reminders, temp, now)
+    // The log-based fuel maths only when the logs change; the live part on each GPS fix.
+    val history = remember(fills, trips, settings) { fuelHistory(fills, trips, settings) }
+    val dash = remember(live, settings, history, reminders, temp, now) {
+        buildDash(live, settings, history, reminders, temp, now)
     }
     var tab by rememberSaveable { mutableStateOf(Tab.DRIVE) }
 
@@ -93,6 +96,7 @@ fun AppRoot(vm: MainViewModel, onStartTracking: () -> Unit) {
             Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp)) {
                 when (tab) {
                     Tab.DRIVE -> DriveScreen(dash)
+                    Tab.PERF -> PerfTab(vm, live.gpsFix)
                     Tab.TRIPS -> TripsScreen(dash, trips, vm::toggleBusiness, vm::deleteTrip, vm::endTrip)
                     Tab.FUEL -> FuelScreen(dash, settings, fills, { o, l, pr, f -> vm.addFill(o, l, pr, f) }, vm::deleteFill)
                     Tab.SERVICE, Tab.DOCS -> RemindersScreen(
@@ -111,6 +115,15 @@ fun AppRoot(vm: MainViewModel, onStartTracking: () -> Unit) {
             BottomBar(dash, settings.themeMode, night) { mode -> vm.updateSettings { it.copy(themeMode = mode) } }
         }
     }
+}
+
+/** The 0–100 timer's state is only watched while its tab is open. */
+@Composable
+private fun PerfTab(vm: MainViewModel, gpsFix: Boolean) {
+    val perf by vm.perf.collectAsStateWithLifecycle()
+    val runs by vm.perfRuns.collectAsStateWithLifecycle()
+    val bests by vm.perfBests.collectAsStateWithLifecycle()
+    PerfScreen(perf, runs, bests, gpsFix, vm::selectPerf, vm::armPerf, vm::cancelPerf, vm::deletePerfRun)
 }
 
 @Composable

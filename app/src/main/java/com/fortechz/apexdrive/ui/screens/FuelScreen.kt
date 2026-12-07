@@ -52,9 +52,11 @@ fun FuelScreen(
     onDelete: (FillUpEntity) -> Unit,
 ) {
     val p = LocalPalette.current
-    val segments = FuelCalculator.segments(fills)
+    // Only when the log changes, not on every GPS fix.
+    val segments = remember(fills) { FuelCalculator.segments(fills) }
     // km/L per fill-up, keyed by the fill that closed the segment.
-    val perFill = segments.associateBy { it.endTime }
+    val perFill = remember(segments) { segments.associateBy { it.endTime } }
+    val newestFirst = remember(fills) { fills.reversed() }
 
     var odo by remember { mutableStateOf(fmt0(d.odometerKm)) }
     var litres by remember { mutableStateOf("") }
@@ -115,7 +117,7 @@ fun FuelScreen(
                 Body("No fill-ups yet. Log one each time you visit the pump.", p.muted, modifier = Modifier.padding(20.dp))
             } else {
                 LazyColumn(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(fills.reversed(), key = { it.id }) { f ->
+                    items(newestFirst, key = { it.id }) { f ->
                         val seg = perFill[f.time]
                         Tile(Modifier.fillMaxWidth()) {
                             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -69,17 +69,35 @@ data class DashData(
     val nextReminder: ReminderStatus?,
 )
 
+/**
+ * Everything that depends only on the fill-up and trip logs. Worked out once when those
+ * change, not on every GPS fix, so the screen does as little as possible each second.
+ */
+class FuelHistory(
+    val realKmPerL: Double?,
+    val economyAlert: Boolean,
+    /** Litres in the tank before subtracting the current trip; null until a full fill-up. */
+    val litresBeforeTrip: Double?,
+)
+
+fun fuelHistory(fills: List<FillUpEntity>, trips: List<TripEntity>, s: AppSettings): FuelHistory {
+    val segs = FuelCalculator.segments(fills)
+    return FuelHistory(
+        realKmPerL = FuelCalculator.averageKmPerL(segs),
+        economyAlert = FuelCalculator.economyDropped(segs),
+        litresBeforeTrip = FuelCalculator.litresInTank(fills, trips, 0.0, s.tankCapacityL),
+    )
+}
+
 fun buildDash(
     live: LiveState,
     s: AppSettings,
-    fills: List<FillUpEntity>,
-    trips: List<TripEntity>,
+    h: FuelHistory,
     reminders: List<ReminderEntity>,
     tempC: Double?,
     now: Long,
 ): DashData {
-    val segs = FuelCalculator.segments(fills)
-    val real = FuelCalculator.averageKmPerL(segs)
+    val real = h.realKmPerL
     val base = real ?: s.defaultKmPerL
 
     val tripFuel = if (live.tripActive) FuelCalculator.tripFuel(
@@ -89,7 +107,7 @@ fun buildDash(
     val kmPerL = if (live.tripActive && tripFuel > 0.05) live.distanceKm / tripFuel else base
     val delta = if (live.tripActive && tripFuel > 0.05) (kmPerL / base - 1) * 100 else null
 
-    val litres = FuelCalculator.litresInTank(fills, trips, tripFuel, s.tankCapacityL)
+    val litres = h.litresBeforeTrip?.let { (it - tripFuel).coerceIn(0.0, s.tankCapacityL) }
     val odo = s.odometerKm + if (live.tripActive) live.distanceKm else 0.0
 
     val next = reminders.map { reminderStatus(it, odo, now) }.minByOrNull { it.sortKey }
@@ -101,7 +119,7 @@ fun buildDash(
         baseKmPerL = base,
         hasRealEconomy = real != null,
         economyDeltaPct = delta,
-        economyAlert = FuelCalculator.economyDropped(segs),
+        economyAlert = h.economyAlert,
         tripCost = tripFuel * s.fuelPricePerL,
         tripFuelL = tripFuel,
         fuelPct = litres?.let { it / s.tankCapacityL * 100 },

@@ -6,8 +6,10 @@ import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
 import com.fortechz.apexdrive.data.AppDatabase
+import com.fortechz.apexdrive.data.PerfStore
 import com.fortechz.apexdrive.data.Settings
 import com.fortechz.apexdrive.logic.WeatherRepo
+import com.fortechz.apexdrive.tracking.PerfTimer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -16,6 +18,8 @@ class ApexApp : Application() {
     lateinit var db: AppDatabase
         private set
     lateinit var settings: Settings
+        private set
+    lateinit var perf: PerfStore
         private set
     val weather = WeatherRepo()
 
@@ -26,6 +30,8 @@ class ApexApp : Application() {
         super.onCreate()
         db = AppDatabase.build(this)
         settings = Settings(this)
+        perf = PerfStore(settings)
+        PerfTimer.onResult = { perf.add(it) }
         // Notification channels only exist on Android 8+.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(

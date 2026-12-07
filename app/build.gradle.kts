@@ -64,4 +64,8 @@ dependencies {
     ksp("androidx.room:room-compiler:2.6.1")
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+
+    // Precompiles the app and Compose ahead of time on Android 7+. Without it a sideloaded
+    // APK runs partly interpreted for its first days, which shows up as stutter.
+    implementation("androidx.profileinstaller:profileinstaller:1.3.1")
 }

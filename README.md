@@ -3,6 +3,7 @@
 A trip, fuel and service dashboard for Android car head units. It's software only: it uses the head unit's own GPS, with no OBD adapter or other hardware.
 
 - **Drive**: six gauges for speed, fuel economy, trip cost, fuel level, accel/brake and outside temperature
+- **0–100**: GPS performance timer for 0–100, 0–60, 80–120, 100–0 braking and 400 m, with personal bests
 - **Trips**: logged automatically, with a driving score and a business or personal tag
 - **Fuel**: fill-up log, real km/L from the full-tank method, and an alert when economy drops
 - **Service and Docs**: reminders by distance or date, with repeating intervals
@@ -20,7 +21,7 @@ Stack: Kotlin, Jetpack Compose, Room (SQLite), Android LocationManager. It runs 
    **or**, on github.com, choose **Add file → Create new file**, name it `.github/workflows/build-apk.yml`,
    paste in the contents of `cloud-setup/build-apk.yml`, and commit.
 3. Open the **Actions** tab. The "Build APK" workflow runs on every push.
-4. When it finishes, download **Mitsubishi-debug** (or the smaller **Mitsubishi-release**) from the run's *Artifacts* section.
+4. When it finishes, download **Mitsubishi-release** from the run's *Artifacts* section. Use the release build in the car: it's optimised and runs much more smoothly. The debug build is only for troubleshooting.
 
 ### Option B: GitHub Codespaces
 1. On the repo page, go to **Code → Codespaces → Create codespace**.

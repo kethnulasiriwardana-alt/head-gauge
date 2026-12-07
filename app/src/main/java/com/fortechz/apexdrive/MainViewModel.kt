@@ -7,6 +7,9 @@ import com.fortechz.apexdrive.data.AppSettings
 import com.fortechz.apexdrive.data.FillUpEntity
 import com.fortechz.apexdrive.data.ReminderEntity
 import com.fortechz.apexdrive.data.TripEntity
+import com.fortechz.apexdrive.tracking.PerfRun
+import com.fortechz.apexdrive.tracking.PerfTest
+import com.fortechz.apexdrive.tracking.PerfTimer
 import com.fortechz.apexdrive.tracking.TrackingService
 import com.fortechz.apexdrive.tracking.TripTracker
 import kotlinx.coroutines.delay
@@ -22,6 +25,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val settings = app.settings.state
     val live = TripTracker.state
     val tempC = app.weather.tempC
+    val perf = PerfTimer.state
+    val perfRuns = app.perf.runs
+    val perfBests = app.perf.bests
 
     val trips = db.trips().all().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val fills = db.fillUps().all().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -83,4 +89,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteTrip(t: TripEntity) = viewModelScope.launch { db.trips().delete(t) }
 
     fun endTrip() = TrackingService.endTrip(app)
+
+    fun selectPerf(t: PerfTest) = PerfTimer.select(t)
+    fun armPerf() {
+        TrackingService.start(app)   // in case GPS logging isn't running yet
+        PerfTimer.arm()
+    }
+    fun cancelPerf() = PerfTimer.cancel()
+    fun deletePerfRun(r: PerfRun) = app.perf.delete(r)
 }
