@@ -1,6 +1,7 @@
 package com.fortechz.apexdrive.tracking
 
 import android.location.Location
+import android.os.SystemClock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -69,9 +70,12 @@ object TripTracker {
     @Synchronized
     fun onLocation(loc: Location, onTripEnd: (LiveState, Long) -> Unit) {
         val now = System.currentTimeMillis()
+        // Time the fix was taken by the GPS chip, not when it reached us: more accurate speed and g.
+        val fixTime = if (loc.elapsedRealtimeNanos > 0) loc.elapsedRealtimeNanos / 1_000_000 else SystemClock.elapsedRealtime()
+        if (prevTime > 0 && fixTime <= prevTime) return  // duplicate or out-of-order fix
         var s = _state.value
         val accurate = !loc.hasAccuracy() || loc.accuracy <= MAX_ACCURACY_M
-        val dt = if (prevTime > 0) (now - prevTime) / 1000.0 else 0.0
+        val dt = if (prevTime > 0) (fixTime - prevTime) / 1000.0 else 0.0
 
         var speedMs = when {
             loc.hasSpeed() -> loc.speed.toDouble()
@@ -124,20 +128,20 @@ object TripTracker {
                     val parkedSec = (now - since) / 1000
                     val finished = s.copy(idleSec = (s.idleSec - parkedSec).coerceAtLeast(0))
                     _state.value = resetTrip(s)
-                    rememberFix(loc, accurate, now, speedMs)
+                    rememberFix(loc, accurate, fixTime, speedMs)
                     if (finished.distanceKm >= MIN_TRIP_KM) onTripEnd(finished, since)
                     return
                 }
             } else stoppedSince = null
         }
 
-        rememberFix(loc, accurate, now, speedMs)
+        rememberFix(loc, accurate, fixTime, speedMs)
         _state.value = s
     }
 
-    private fun rememberFix(loc: Location, accurate: Boolean, now: Long, speedMs: Double) {
+    private fun rememberFix(loc: Location, accurate: Boolean, fixTime: Long, speedMs: Double) {
         if (accurate) lastGood = loc
-        prevTime = now
+        prevTime = fixTime
         prevSpeedMs = speedMs
     }
 
@@ -159,7 +163,11 @@ object TripTracker {
 
     @Synchronized
     fun gpsLost() {
-        _state.value = _state.value.copy(gpsFix = false)
+        val s = _state.value
+        if (!s.gpsFix && s.speedKmh == 0.0) return  // already showing it; don't redraw
+        _state.value = s.copy(gpsFix = false, speedKmh = 0.0, accelG = 0.0)
+        prevTime = 0L     // next fix starts fresh, so the gap isn't read as a huge braking event
+        smoothG = 0.0
     }
 
     // ---- Checkpointing, so a trip survives the head unit losing power at ACC-off ----

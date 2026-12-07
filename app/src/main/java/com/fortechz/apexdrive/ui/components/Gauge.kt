@@ -86,17 +86,21 @@ class Design(scope: DrawScope) {
     }
 }
 
+private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
 fun DrawScope.text(
     d: Design, str: String, x: Float, y: Float, sizeDesign: Float, color: Color, face: Typeface,
     align: Paint.Align = Paint.Align.CENTER, spacing: Float = 0f, glow: Color? = null,
 ) {
-    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    // One Paint reused for every label (drawing happens on the UI thread only), instead of
+    // making ~60 new objects every time the gauges redraw.
+    val paint = textPaint.apply {
         this.color = color.toArgb()
         textSize = sizeDesign * d.s
         typeface = face
         textAlign = align
         letterSpacing = spacing
-        if (glow != null) setShadowLayer(14f * d.s, 0f, 0f, glow.toArgb())
+        if (glow != null) setShadowLayer(14f * d.s, 0f, 0f, glow.toArgb()) else clearShadowLayer()
     }
     drawIntoCanvas { it.nativeCanvas.drawText(str, d.x(x), d.y(y), paint) }
 }

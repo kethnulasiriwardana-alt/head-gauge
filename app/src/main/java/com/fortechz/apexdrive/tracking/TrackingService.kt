@@ -13,8 +13,10 @@ import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.HandlerThread
 import android.os.IBinder
-import android.os.Looper
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -27,16 +29,31 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
- * Runs in the background, reads GPS once a second and feeds [TripTracker].
+ * Runs in the background, reads GPS and feeds [TripTracker].
  * Uses the plain Android LocationManager (not Google Play Services), because many
  * head units ship without Play Services.
+ *
+ * Kept light for low-end head units:
+ *  • GPS is handled on its own background thread, so the screen never waits for it.
+ *  • Once a second while driving; every [PARKED_INTERVAL_MS] when parked with no trip,
+ *    which cuts the work (and screen redraws) by two thirds while the car is idle.
+ *  • A watchdog notices when fixes stop arriving (tunnels, car parks) and shows "no GPS"
+ *    instead of a frozen speed.
  */
 class TrackingService : Service(), LocationListener {
 
     private lateinit var app: ApexApp
     private lateinit var lm: LocationManager
     private var checkpointJob: Job? = null
+    private var watchdogJob: Job? = null
     private var lastPosSave = 0L
+    private var lastCheckpoint: String? = null
+    private val gpsThread = HandlerThread("gps").apply { start() }
+    private val gpsHandler = Handler(gpsThread.looper)
+    private var provider: String? = null
+    private var intervalMs = FAST_INTERVAL_MS
+    @Volatile private var lastFixAt = 0L      // SystemClock.elapsedRealtime of the last fix
+    private var parkedSince = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -58,10 +75,24 @@ class TrackingService : Service(), LocationListener {
         startLocationUpdates()
 
         // Save the in-progress trip every 30 s so a sudden power-off at ACC doesn't lose it.
+        // Only writes to storage when there's a trip (or one just ended), not every 30 s forever.
         checkpointJob = app.appScope.launch {
             while (isActive) {
                 delay(30_000)
-                app.settings.putString(KEY_CHECKPOINT, TripTracker.checkpointJson())
+                val cp = TripTracker.checkpointJson()
+                if (cp != null || lastCheckpoint != null) {
+                    app.settings.putString(KEY_CHECKPOINT, cp)
+                    lastCheckpoint = cp
+                }
+            }
+        }
+
+        // No fix for a few seconds = signal lost. Show it rather than a frozen reading.
+        watchdogJob = app.appScope.launch {
+            while (isActive) {
+                delay(2_000)
+                val age = SystemClock.elapsedRealtime() - lastFixAt
+                if (lastFixAt != 0L && age > intervalMs * 2 + 2_000) TripTracker.gpsLost()
             }
         }
     }
@@ -80,15 +111,52 @@ class TrackingService : Service(), LocationListener {
             stopSelf(); return
         }
         try {
-            val provider = when {
+            val p = when {
                 lm.allProviders.contains(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
                 else -> LocationManager.NETWORK_PROVIDER
             }
-            lm.requestLocationUpdates(provider, 1000L, 0f, this, Looper.getMainLooper())
+            provider = p
+            // Last known position straight away, so sunset and weather are right before the first fix.
+            lm.getLastKnownLocation(p)?.let { saveLastPosition(it, force = true) }
+            requestUpdates(FAST_INTERVAL_MS)
         } catch (e: SecurityException) {
             stopSelf()
         } catch (e: IllegalArgumentException) {
             stopSelf()
+        }
+    }
+
+    /** (Re)subscribes to GPS at [ms] between fixes, delivered on the GPS thread. */
+    private fun requestUpdates(ms: Long) {
+        val p = provider ?: return
+        try {
+            lm.removeUpdates(this)
+            lm.requestLocationUpdates(p, ms, 0f, this, gpsThread.looper)
+            intervalMs = ms
+        } catch (_: SecurityException) {
+        } catch (_: IllegalArgumentException) {
+        }
+    }
+
+    /** Fast while driving, slow when parked with no trip running. */
+    private fun adaptRate() {
+        val s = TripTracker.state.value
+        val now = SystemClock.elapsedRealtime()
+        val parked = !s.tripActive && s.speedKmh < TripTracker.STOP_SPEED_KMH
+        if (!parked) {
+            parkedSince = 0L
+            if (intervalMs != FAST_INTERVAL_MS) requestUpdates(FAST_INTERVAL_MS)
+        } else {
+            if (parkedSince == 0L) parkedSince = now
+            if (intervalMs != PARKED_INTERVAL_MS && now - parkedSince > PARKED_AFTER_MS) requestUpdates(PARKED_INTERVAL_MS)
+        }
+    }
+
+    private fun saveLastPosition(location: Location, force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (force || now - lastPosSave > 5 * 60_000L) {
+            lastPosSave = now
+            app.settings.update { it.copy(lastLat = location.latitude, lastLon = location.longitude) }
         }
     }
 
@@ -110,12 +178,10 @@ class TrackingService : Service(), LocationListener {
     }
 
     override fun onLocationChanged(location: Location) {
+        lastFixAt = SystemClock.elapsedRealtime()
         TripTracker.onLocation(location, ::saveTrip)
-        val now = System.currentTimeMillis()
-        if (now - lastPosSave > 5 * 60_000L) {
-            lastPosSave = now
-            app.settings.update { it.copy(lastLat = location.latitude, lastLon = location.longitude) }
-        }
+        saveLastPosition(location)
+        adaptRate()
     }
 
     override fun onProviderDisabled(provider: String) {
@@ -129,8 +195,10 @@ class TrackingService : Service(), LocationListener {
 
     override fun onDestroy() {
         checkpointJob?.cancel()
+        watchdogJob?.cancel()
         app.settings.putString(KEY_CHECKPOINT, TripTracker.checkpointJson())
         try { lm.removeUpdates(this) } catch (_: Exception) {}
+        gpsThread.quitSafely()
         super.onDestroy()
     }
 
@@ -151,6 +219,9 @@ class TrackingService : Service(), LocationListener {
 
     companion object {
         private const val NOTIF_ID = 42
+        private const val FAST_INTERVAL_MS = 1_000L
+        private const val PARKED_INTERVAL_MS = 3_000L
+        private const val PARKED_AFTER_MS = 60_000L
         private const val KEY_CHECKPOINT = "trip_checkpoint"
         const val ACTION_END_TRIP = "com.fortechz.apexdrive.END_TRIP"
 

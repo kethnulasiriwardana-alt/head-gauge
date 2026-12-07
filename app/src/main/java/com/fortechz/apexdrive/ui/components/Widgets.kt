@@ -1,11 +1,5 @@
 package com.fortechz.apexdrive.ui.components
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,7 +19,11 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -39,6 +37,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.fortechz.apexdrive.R
+import kotlinx.coroutines.delay
 import com.fortechz.apexdrive.ui.theme.DashFont
 import com.fortechz.apexdrive.ui.theme.LocalPalette
 
@@ -100,17 +99,21 @@ fun GpsIcon(color: Color, blink: Boolean = false) {
     )
 }
 
-/** 1 when steady; when [blink] is on, fades on and off about once a second. */
+/**
+ * 1 when steady; when [blink] is on, switches on and off twice a second.
+ * A simple on/off step (not a smooth fade) so a slow head unit only redraws twice a second.
+ */
 @Composable
 private fun blinkAlpha(blink: Boolean): Float {
     if (!blink) return 1f
-    val alpha by rememberInfiniteTransition(label = "blink").animateFloat(
-        initialValue = 1f,
-        targetValue = 0.15f,
-        animationSpec = infiniteRepeatable(tween(500, easing = LinearEasing), RepeatMode.Reverse),
-        label = "blinkAlpha",
-    )
-    return alpha
+    var on by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(500)
+            on = !on
+        }
+    }
+    return if (on) 1f else 0.15f
 }
 
 /** Card used on the list screens. */

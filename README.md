@@ -8,7 +8,7 @@ A trip, fuel and service dashboard for Android car head units. It's software onl
 - **Service and Docs**: reminders by distance or date, with repeating intervals
 - **Day and night themes**: switch automatically at sunset, worked out from GPS
 
-Stack: Kotlin, Jetpack Compose, Room (SQLite), Android LocationManager. It runs on Android 8 or newer and doesn't need Google Play Services.
+Stack: Kotlin, Jetpack Compose, Room (SQLite), Android LocationManager. It runs on Android 5 or newer and doesn't need Google Play Services.
 
 ---
 

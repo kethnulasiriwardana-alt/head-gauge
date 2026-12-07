@@ -20,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -78,7 +79,10 @@ fun AppRoot(vm: MainViewModel, onStartTracking: () -> Unit) {
         ThemeMode.NIGHT -> true
         ThemeMode.AUTO -> SunCalc.isNight(now, live.lat ?: settings.lastLat, live.lon ?: settings.lastLon)
     }
-    val dash = buildDash(live, settings, fills, trips, reminders, temp, now)
+    // Worked out again only when one of its inputs changes, not on every redraw.
+    val dash = remember(live, settings, fills, trips, reminders, temp, now) {
+        buildDash(live, settings, fills, trips, reminders, temp, now)
+    }
     var tab by rememberSaveable { mutableStateOf(Tab.DRIVE) }
 
     ApexTheme(if (night) NightPalette else DayPalette) {

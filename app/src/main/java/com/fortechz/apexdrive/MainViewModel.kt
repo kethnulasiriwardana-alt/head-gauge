@@ -27,11 +27,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val fills = db.fillUps().all().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val reminders = db.reminders().active().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    /** Ticks every second for the clock and day/night switching. */
+    /**
+     * Ticks on each new minute for the clock, reminders and day/night switching. The screen
+     * only shows HH:mm, so ticking every second just made the whole screen redraw for nothing.
+     */
     val clock = flow {
         while (true) {
-            emit(System.currentTimeMillis())
-            delay(1000)
+            val now = System.currentTimeMillis()
+            emit(now)
+            delay(60_000 - now % 60_000)
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, System.currentTimeMillis())
 

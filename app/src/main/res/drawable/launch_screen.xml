@@ -2,9 +2,8 @@
 <!-- Shown by the system the moment the app is opened, before the dashboard draws. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:drawable="@color/black" />
+    <!-- Logo at its own size (108dp), centred. Works on Android 5 and up. -->
     <item
-        android:width="160dp"
-        android:height="160dp"
         android:gravity="center"
         android:drawable="@drawable/ic_launcher_foreground" />
 </layer-list>

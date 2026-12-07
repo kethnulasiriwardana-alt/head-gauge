@@ -11,7 +11,7 @@ android {
 
     defaultConfig {
         applicationId = "com.fortechz.apexdrive"
-        minSdk = 26          // Android 8.0 – covers almost every head unit
+        minSdk = 21          // Android 5.0 – runs on even old, low-end head units
         targetSdk = 34
         versionCode = 1
         versionName = "0.1.0"
