@@ -1,0 +1,189 @@
+package com.fortechz.apexdrive.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fortechz.apexdrive.MainViewModel
+import com.fortechz.apexdrive.data.ReminderCategory
+import com.fortechz.apexdrive.data.ThemeMode
+import com.fortechz.apexdrive.logic.DashData
+import com.fortechz.apexdrive.logic.SunCalc
+import com.fortechz.apexdrive.logic.buildDash
+import com.fortechz.apexdrive.logic.fmt1
+import com.fortechz.apexdrive.ui.components.Dot
+import com.fortechz.apexdrive.ui.components.Label
+import com.fortechz.apexdrive.ui.components.Pill
+import com.fortechz.apexdrive.ui.screens.DriveScreen
+import com.fortechz.apexdrive.ui.screens.FuelScreen
+import com.fortechz.apexdrive.ui.screens.RemindersScreen
+import com.fortechz.apexdrive.ui.screens.SettingsScreen
+import com.fortechz.apexdrive.ui.screens.TripsScreen
+import com.fortechz.apexdrive.ui.theme.Anton
+import com.fortechz.apexdrive.ui.theme.ApexTheme
+import com.fortechz.apexdrive.ui.theme.DayPalette
+import com.fortechz.apexdrive.ui.theme.LocalPalette
+import com.fortechz.apexdrive.ui.theme.NightPalette
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+enum class Tab(val label: String) { DRIVE("DRIVE"), TRIPS("TRIPS"), FUEL("FUEL"), SERVICE("SERVICE"), DOCS("DOCS"), SETTINGS("SETTINGS") }
+
+@Composable
+fun AppRoot(vm: MainViewModel, onStartTracking: () -> Unit) {
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    val live by vm.live.collectAsStateWithLifecycle()
+    val trips by vm.trips.collectAsStateWithLifecycle()
+    val fills by vm.fills.collectAsStateWithLifecycle()
+    val reminders by vm.reminders.collectAsStateWithLifecycle()
+    val temp by vm.tempC.collectAsStateWithLifecycle()
+    val now by vm.clock.collectAsStateWithLifecycle()
+
+    val night = when (settings.themeMode) {
+        ThemeMode.DAY -> false
+        ThemeMode.NIGHT -> true
+        ThemeMode.AUTO -> SunCalc.isNight(now, live.lat ?: settings.lastLat, live.lon ?: settings.lastLon)
+    }
+    val dash = buildDash(live, settings, fills, trips, reminders, temp, now)
+    var tab by rememberSaveable { mutableStateOf(Tab.DRIVE) }
+
+    ApexTheme(if (night) NightPalette else DayPalette) {
+        val p = LocalPalette.current
+        Column(Modifier.fillMaxSize().background(p.bg).padding(horizontal = 20.dp)) {
+            TopBar(tab, now) { tab = it }
+            HorizontalDivider(color = p.tileBorder, thickness = 1.dp)
+            Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp)) {
+                when (tab) {
+                    Tab.DRIVE -> DriveScreen(dash)
+                    Tab.TRIPS -> TripsScreen(dash, trips, vm::toggleBusiness, vm::deleteTrip, vm::endTrip)
+                    Tab.FUEL -> FuelScreen(dash, settings, fills, { o, l, pr, f -> vm.addFill(o, l, pr, f) }, vm::deleteFill)
+                    Tab.SERVICE, Tab.DOCS -> RemindersScreen(
+                        category = if (tab == Tab.SERVICE) ReminderCategory.SERVICE else ReminderCategory.DOCUMENT,
+                        reminders = reminders,
+                        odometerKm = dash.odometerKm,
+                        now = now,
+                        onAdd = { vm.addReminder(it) },
+                        onDone = { vm.completeReminder(it, dash.odometerKm) },
+                        onDelete = { vm.deleteReminder(it) },
+                    )
+                    Tab.SETTINGS -> SettingsScreen(settings, { vm.updateSettings(it) }, onStartTracking)
+                }
+            }
+            HorizontalDivider(color = p.tileBorder, thickness = 1.dp)
+            BottomBar(dash, settings.themeMode, night) { mode -> vm.updateSettings { it.copy(themeMode = mode) } }
+        }
+    }
+}
+
+@Composable
+private fun TopBar(tab: Tab, now: Long, onTab: (Tab) -> Unit) {
+    val p = LocalPalette.current
+    Row(Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            "MITSUBISHI",
+            color = p.accent,
+            style = TextStyle(fontFamily = Anton, fontSize = 24.sp, letterSpacing = 4.sp),
+        )
+        Spacer(Modifier.weight(1f))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Tab.entries.forEach { t -> Pill(t.label, on = t == tab) { onTab(t) } }
+        }
+        Spacer(Modifier.weight(1f))
+        Text(
+            SimpleDateFormat("HH:mm", Locale.US).format(Date(now)),
+            color = p.text, style = TextStyle(fontFamily = Anton, fontSize = 32.sp),
+        )
+    }
+}
+
+@Composable
+private fun BottomBar(d: DashData, mode: ThemeMode, night: Boolean, onMode: (ThemeMode) -> Unit) {
+    val p = LocalPalette.current
+    Row(Modifier.fillMaxWidth().height(60.dp), verticalAlignment = Alignment.CenterVertically) {
+        // Left: trip status
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            val (color, text) = when {
+                !d.gpsFix -> p.yellow to "WAITING FOR GPS"
+                d.tripActive -> p.green to "TRIP ${SimpleDateFormat("HH:mm", Locale.US).format(Date(d.tripStart))} · ${fmt1(d.tripKm)} KM"
+                else -> p.muted to "READY · TRIP STARTS WHEN YOU DRIVE"
+            }
+            Dot(color)
+            Spacer(Modifier.width(10.dp))
+            Label(text)
+        }
+
+        // Centre: day/night mode switcher
+        val modes = ThemeMode.entries
+        val idx = modes.indexOf(mode)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            RoundArrow("◀") { onMode(modes[(idx + modes.size - 1) % modes.size]) }
+            Spacer(Modifier.width(20.dp))
+            Text(
+                buildAnnotatedString {
+                    withStyle(SpanStyle(color = p.accent)) { append(if (night) "NIGHT" else "DAY") }
+                    withStyle(SpanStyle(color = p.text)) { append(" · ${mode.name}") }
+                },
+                style = TextStyle(fontFamily = Anton, fontSize = 24.sp, letterSpacing = 3.sp),
+            )
+            Spacer(Modifier.width(20.dp))
+            RoundArrow("▶") { onMode(modes[(idx + 1) % modes.size]) }
+        }
+
+        // Right: most urgent reminder
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+            val r = d.nextReminder
+            if (r != null) {
+                val c = when (r.urgency) { 2 -> p.red; 1 -> p.yellow; else -> p.green }
+                Label("${r.reminder.title.uppercase()} · ${r.shortText}", if (r.urgency > 0) c else p.muted)
+                Spacer(Modifier.width(10.dp))
+                Dot(c)
+            } else {
+                Label("NO REMINDERS SET")
+            }
+        }
+    }
+}
+
+@Composable
+private fun RoundArrow(symbol: String, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    Box(
+        Modifier.size(38.dp)
+            .background(p.tileBottom, CircleShape)
+            .border(1.5.dp, p.pillBorder, CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(symbol, color = if (p.isNight) p.accent else Color.White, fontSize = 13.sp)
+    }
+}

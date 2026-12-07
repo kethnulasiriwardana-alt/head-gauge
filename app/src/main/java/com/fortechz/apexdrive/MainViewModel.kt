@@ -1,0 +1,82 @@
+package com.fortechz.apexdrive
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.fortechz.apexdrive.data.AppSettings
+import com.fortechz.apexdrive.data.FillUpEntity
+import com.fortechz.apexdrive.data.ReminderEntity
+import com.fortechz.apexdrive.data.TripEntity
+import com.fortechz.apexdrive.tracking.TrackingService
+import com.fortechz.apexdrive.tracking.TripTracker
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+class MainViewModel(application: Application) : AndroidViewModel(application) {
+    private val app = application as ApexApp
+    private val db = app.db
+
+    val settings = app.settings.state
+    val live = TripTracker.state
+    val tempC = app.weather.tempC
+
+    val trips = db.trips().all().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val fills = db.fillUps().all().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val reminders = db.reminders().active().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** Ticks every second for the clock and day/night switching. */
+    val clock = flow {
+        while (true) {
+            emit(System.currentTimeMillis())
+            delay(1000)
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, System.currentTimeMillis())
+
+    init {
+        viewModelScope.launch {
+            while (true) {
+                val s = settings.value
+                app.weather.refresh(s.lastLat, s.lastLon)
+                delay(60_000)
+            }
+        }
+    }
+
+    fun updateSettings(transform: (AppSettings) -> AppSettings) = app.settings.update(transform)
+
+    fun addFill(odometerKm: Double, litres: Double, price: Double, full: Boolean) = viewModelScope.launch {
+        db.fillUps().insert(FillUpEntity(time = System.currentTimeMillis(), odometerKm = odometerKm,
+            litres = litres, pricePerL = price, fullTank = full))
+        // The pump receipt is the truth: sync the app odometer and fuel price to it.
+        app.settings.update { it.copy(odometerKm = odometerKm, fuelPricePerL = price) }
+    }
+
+    fun deleteFill(f: FillUpEntity) = viewModelScope.launch { db.fillUps().delete(f) }
+
+    fun addReminder(r: ReminderEntity) = viewModelScope.launch { db.reminders().insert(r) }
+
+    fun deleteReminder(r: ReminderEntity) = viewModelScope.launch { db.reminders().delete(r) }
+
+    /** Marks it done; if it repeats, the next one is scheduled from today / the current odometer. */
+    fun completeReminder(r: ReminderEntity, odometerKm: Double) = viewModelScope.launch {
+        if (r.intervalKm == null && r.intervalDays == null) {
+            db.reminders().update(r.copy(done = true))
+        } else {
+            db.reminders().update(
+                r.copy(
+                    dueKm = r.intervalKm?.let { odometerKm + it } ?: r.dueKm,
+                    dueDate = r.intervalDays?.let { System.currentTimeMillis() + it * 86_400_000L } ?: r.dueDate,
+                )
+            )
+        }
+    }
+
+    fun toggleBusiness(t: TripEntity) = viewModelScope.launch { db.trips().update(t.copy(business = !t.business)) }
+
+    fun deleteTrip(t: TripEntity) = viewModelScope.launch { db.trips().delete(t) }
+
+    fun endTrip() = TrackingService.endTrip(app)
+}

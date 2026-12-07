@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Mitsubishi</string>
+    <string name="channel_name">Trip logging</string>
+    <string name="notif_title">Mitsubishi is logging trips</string>
+    <string name="notif_text">Trips start and stop automatically when the car moves.</string>
+</resources>

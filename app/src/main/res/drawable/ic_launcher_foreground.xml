@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- grey gauge track -->
+    <path
+        android:pathData="M33,72 A27,27 0 1,1 75,72"
+        android:strokeColor="#3A3A3A"
+        android:strokeWidth="7"
+        android:strokeLineCap="round" />
+    <!-- red progress -->
+    <path
+        android:pathData="M33,72 A27,27 0 0,1 54,27"
+        android:strokeColor="#FF2A2A"
+        android:strokeWidth="7"
+        android:strokeLineCap="round" />
+    <!-- needle -->
+    <path
+        android:pathData="M54,56 L66,38"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="4"
+        android:strokeLineCap="round" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,56m-4,0a4,4 0 1,0 8,0a4,4 0 1,0 -8,0" />
+</vector>
