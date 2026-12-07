@@ -7,6 +7,7 @@ import com.fortechz.apexdrive.data.AppSettings
 import com.fortechz.apexdrive.data.FillUpEntity
 import com.fortechz.apexdrive.data.ReminderEntity
 import com.fortechz.apexdrive.data.TripEntity
+import com.fortechz.apexdrive.tracking.GnssMonitor
 import com.fortechz.apexdrive.tracking.PerfRun
 import com.fortechz.apexdrive.tracking.PerfTest
 import com.fortechz.apexdrive.tracking.PerfTimer
@@ -24,6 +25,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     val settings = app.settings.state
     val live = TripTracker.state
+    /** km/h on every GPS fix, for the speedo. */
+    val speed = TripTracker.speed
+    val sats = GnssMonitor.state
     val tempC = app.weather.tempC
     val perf = PerfTimer.state
     val perfRuns = app.perf.runs

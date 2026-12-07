@@ -64,10 +64,6 @@ object PerfTimer {
     /** Called with each finished run, so it can be saved. Set by the app at start-up. */
     @Volatile var onResult: ((PerfRun) -> Unit)? = null
 
-    /** True while a run is set up, so the GPS stays at full rate even when parked. */
-    val wantsFastGps: Boolean
-        get() = _state.value.phase.let { it == PerfPhase.PREPARE || it == PerfPhase.READY || it == PerfPhase.RUNNING }
-
     private var prevT = 0L          // elapsedRealtime of the previous fix, ms
     private var prevV = 0.0         // km/h at the previous fix
     private var startT = 0.0        // interpolated start, ms (fractional)

@@ -6,6 +6,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.StateFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.fortechz.apexdrive.logic.DashData
@@ -19,29 +22,39 @@ import com.fortechz.apexdrive.ui.components.ZoneKind
 import com.fortechz.apexdrive.ui.theme.LocalPalette
 import kotlin.math.abs
 import kotlin.math.ceil
-import kotlin.math.roundToInt
+
+/**
+ * The speedo. Reads [flow] here rather than taking a number from [DriveScreen], so a 5–10 Hz GPS
+ * only redraws this one gauge, not the whole grid.
+ */
+@Composable
+private fun SpeedGauge(flow: StateFlow<Double>, gpsFix: Boolean, limit: Int, modifier: Modifier) {
+    val p = LocalPalette.current
+    val kmh by flow.collectAsStateWithLifecycle()
+    val over = kmh > limit + 2
+    Gauge(
+        title = "SPEED", min = 0.0, max = 220.0, value = kmh, divisions = 11,
+        labels = listOf("0", "", "40", "", "80", "", "120", "", "160", "", "200", ""),
+        valueText = fmt0(kmh), unit = "km/h", bigSize = 62f,
+        animate = true,
+        zones = listOf(Zone(180.0, 220.0, ZoneKind.RED)),
+        sub = if (!gpsFix) "NO GPS" else if (over) "OVER LIMIT $limit" else "LIMIT $limit",
+        subColor = if (!gpsFix) p.yellow else if (over) p.red else p.muted,
+        modifier = modifier,
+    )
+}
 
 /** The main 3×2 gauge grid. */
 @Composable
-fun DriveScreen(d: DashData) {
+fun DriveScreen(d: DashData, speed: StateFlow<Double>) {
     val p = LocalPalette.current
     val gap = 12.dp
     val cell = Modifier.fillMaxHeight()
 
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(gap)) {
-            // SPEED
-            val over = d.speedKmh > d.speedLimit + 2
-            Gauge(
-                title = "SPEED", min = 0.0, max = 220.0, value = d.speedKmh, divisions = 11,
-                labels = listOf("0", "", "40", "", "80", "", "120", "", "160", "", "200", ""),
-                valueText = fmt0(d.speedKmh), unit = "km/h", bigSize = 62f,
-                liveText = { it.roundToInt().toString() },   // digits count with the needle
-                zones = listOf(Zone(180.0, 220.0, ZoneKind.RED)),
-                sub = if (!d.gpsFix) "NO GPS" else if (over) "OVER LIMIT ${d.speedLimit}" else "LIMIT ${d.speedLimit}",
-                subColor = if (!d.gpsFix) p.yellow else if (over) p.red else p.muted,
-                modifier = cell.weight(1f),
-            )
+            // SPEED: watches the live speed itself, so only this gauge redraws on every fix
+            SpeedGauge(speed, d.gpsFix, d.speedLimit, cell.weight(1f))
 
             // FUEL ECONOMY
             val delta = d.economyDeltaPct

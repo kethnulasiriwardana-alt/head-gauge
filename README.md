@@ -63,7 +63,7 @@ To update, install the new APK over the old one. Your data is kept.
 ## How the numbers are worked out
 | Gauge | Source |
 |---|---|
-| Speed | GPS speed |
+| Speed | GPS (Doppler) speed, at the fastest rate the GPS chip supports (shown as HZ next to the GPS light) |
 | Fuel economy | Real km/L from full-to-full fill-ups, adjusted live for speed band and harsh driving |
 | Trip cost | Estimated litres for the trip × your fuel price |
 | Fuel level | Tank size − fuel used since the last full fill-up (+ partial fills) |

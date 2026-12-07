@@ -15,6 +15,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
@@ -116,9 +117,10 @@ fun DrawScope.text(
  * thin white ticks, red/amber warning strips, and the reading in the middle.
  *
  * Built for smoothness on slow head units:
- *  • The needle springs to each new reading instead of jumping once a second with the GPS.
- *    The animated value is read only while drawing, so each frame just redraws the gauge
- *    without rebuilding any of the screen.
+ *  • With [animate], the needle springs quickly to each new reading instead of jumping once a
+ *    second with the GPS. The spring is stiff so it never lags behind the real speed, and only
+ *    the speedo uses it, so slow head units aren't redrawing every gauge every frame.
+ *    The value is read only while drawing, so each frame just redraws the gauge.
  *  • The gauge is drawn in three layers. The two that don't move (track; ticks, labels and
  *    title) are recorded once and reused, so every frame only draws the fill and the reading.
  *
@@ -143,15 +145,19 @@ fun Gauge(
     ends: Pair<String, String>? = null,
     leftEndColor: Color? = null,
     liveText: ((Double) -> String)? = null,
+    animate: Boolean = false,
 ) {
     val p = LocalPalette.current
     val fonts = rememberGaugeFonts()
     val geo = remember(min, max) { GaugeGeo(min, max) }
-    val needle = animateFloatAsState(
-        targetValue = value.coerceIn(min, max).toFloat(),
-        animationSpec = spring(dampingRatio = 1f, stiffness = Spring.StiffnessVeryLow),
+    val target = value.coerceIn(min, max).toFloat()
+    // Only the speedo animates, and quickly (~0.1 s), so it stays smooth without trailing
+    // the GPS. Slow-changing gauges jump straight to the value: no animation frames at all.
+    val needle = if (animate) animateFloatAsState(
+        targetValue = target,
+        animationSpec = spring(dampingRatio = 1f, stiffness = Spring.StiffnessMedium),
         label = "needle",
-    )
+    ) else rememberUpdatedState(target)
 
     // Bottom layer: the empty track. Recorded again only if the theme changes.
     val trackLayer = remember(p, geo) {

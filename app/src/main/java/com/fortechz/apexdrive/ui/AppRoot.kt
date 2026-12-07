@@ -44,11 +44,14 @@ import com.fortechz.apexdrive.logic.DashData
 import com.fortechz.apexdrive.logic.SunCalc
 import com.fortechz.apexdrive.logic.buildDash
 import com.fortechz.apexdrive.logic.fuelHistory
+import com.fortechz.apexdrive.tracking.SatInfo
+import kotlinx.coroutines.flow.StateFlow
 import com.fortechz.apexdrive.logic.fmt1
 import com.fortechz.apexdrive.ui.components.Dot
 import com.fortechz.apexdrive.ui.components.GpsIcon
 import com.fortechz.apexdrive.ui.components.Label
 import com.fortechz.apexdrive.ui.components.Pill
+import com.fortechz.apexdrive.ui.components.SatSignal
 import com.fortechz.apexdrive.ui.screens.DriveScreen
 import com.fortechz.apexdrive.ui.screens.FuelScreen
 import com.fortechz.apexdrive.ui.screens.PerfScreen
@@ -95,7 +98,7 @@ fun AppRoot(vm: MainViewModel, onStartTracking: () -> Unit) {
             HorizontalDivider(color = p.tileBorder, thickness = 1.dp)
             Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp)) {
                 when (tab) {
-                    Tab.DRIVE -> DriveScreen(dash)
+                    Tab.DRIVE -> DriveScreen(dash, vm.speed)
                     Tab.PERF -> PerfTab(vm, live.gpsFix)
                     Tab.TRIPS -> TripsScreen(dash, trips, vm::toggleBusiness, vm::deleteTrip, vm::endTrip)
                     Tab.FUEL -> FuelScreen(dash, settings, fills, { o, l, pr, f -> vm.addFill(o, l, pr, f) }, vm::deleteFill)
@@ -112,7 +115,7 @@ fun AppRoot(vm: MainViewModel, onStartTracking: () -> Unit) {
                 }
             }
             HorizontalDivider(color = p.tileBorder, thickness = 1.dp)
-            BottomBar(dash, settings.themeMode, night) { mode -> vm.updateSettings { it.copy(themeMode = mode) } }
+            BottomBar(dash, vm.sats, settings.themeMode, night) { mode -> vm.updateSettings { it.copy(themeMode = mode) } }
         }
     }
 }
@@ -148,7 +151,7 @@ private fun TopBar(tab: Tab, now: Long, onTab: (Tab) -> Unit) {
 }
 
 @Composable
-private fun BottomBar(d: DashData, mode: ThemeMode, night: Boolean, onMode: (ThemeMode) -> Unit) {
+private fun BottomBar(d: DashData, satsFlow: StateFlow<SatInfo>, mode: ThemeMode, night: Boolean, onMode: (ThemeMode) -> Unit) {
     val p = LocalPalette.current
     Row(Modifier.fillMaxWidth().height(60.dp), verticalAlignment = Alignment.CenterVertically) {
         // Left: trip status
@@ -159,7 +162,9 @@ private fun BottomBar(d: DashData, mode: ThemeMode, night: Boolean, onMode: (The
                 else -> p.muted to "READY · TRIP STARTS WHEN YOU DRIVE"
             }
             GpsIcon(color, blink = !d.gpsFix)
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(8.dp))
+            SatReception(satsFlow)
+            Spacer(Modifier.width(14.dp))
             Label(text)
         }
 
@@ -193,6 +198,13 @@ private fun BottomBar(d: DashData, mode: ThemeMode, night: Boolean, onMode: (The
             }
         }
     }
+}
+
+/** Watches satellites here, so a change only redraws the bars, not the whole dashboard. */
+@Composable
+private fun SatReception(flow: StateFlow<SatInfo>) {
+    val sats by flow.collectAsStateWithLifecycle()
+    SatSignal(sats)
 }
 
 @Composable

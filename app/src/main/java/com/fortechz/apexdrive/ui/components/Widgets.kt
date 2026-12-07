@@ -1,16 +1,19 @@
 package com.fortechz.apexdrive.ui.components
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -27,6 +30,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -37,6 +42,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.fortechz.apexdrive.R
+import com.fortechz.apexdrive.tracking.SatInfo
 import kotlinx.coroutines.delay
 import com.fortechz.apexdrive.ui.theme.DashFont
 import com.fortechz.apexdrive.ui.theme.LocalPalette
@@ -97,6 +103,34 @@ fun GpsIcon(color: Color, blink: Boolean = false) {
         tint = color,
         modifier = Modifier.size(20.dp).alpha(blinkAlpha(blink)),
     )
+}
+
+/**
+ * GPS reception next to the GPS light: four rising bars, the number of satellites used for
+ * the position, and how many speed readings a second the GPS chip is delivering. Weak reception (one bar or none) shows in amber.
+ */
+@Composable
+fun SatSignal(sats: SatInfo) {
+    val p = LocalPalette.current
+    val lit = if (sats.bars <= 1) p.yellow else p.text
+    val off = p.muted.copy(alpha = 0.3f)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Canvas(Modifier.size(width = 20.dp, height = 16.dp)) {
+            val gap = size.width / 13f
+            val w = gap * 2f
+            for (i in 0 until 4) {
+                val h = size.height * (i + 1) / 4f
+                drawRect(
+                    if (i < sats.bars) lit else off,
+                    topLeft = Offset(i * (w + gap), size.height - h),
+                    size = Size(w, h),
+                )
+            }
+        }
+        Spacer(Modifier.width(6.dp))
+        val rate = if (sats.hz > 0) " · ${sats.hz} HZ" else ""
+        Label("${sats.used} SAT$rate", if (sats.bars <= 1) p.yellow else p.muted)
+    }
 }
 
 /**
