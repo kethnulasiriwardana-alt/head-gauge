@@ -1,11 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="black">#FF000000</color>
-    <color name="ic_bg">#FF0B0B0B</color>
+    <color name="ic_bg">#FF000000</color>
 
     <style name="Theme.ApexDrive" parent="android:Theme.Material.NoActionBar.Fullscreen">
         <item name="android:windowBackground">@color/black</item>
         <item name="android:statusBarColor">@color/black</item>
         <item name="android:navigationBarColor">@color/black</item>
+    </style>
+
+    <!-- Used only while the app starts: black screen with the logo, no white flash. -->
+    <style name="Theme.ApexDrive.Launch">
+        <item name="android:windowBackground">@drawable/launch_screen</item>
     </style>
 </resources>

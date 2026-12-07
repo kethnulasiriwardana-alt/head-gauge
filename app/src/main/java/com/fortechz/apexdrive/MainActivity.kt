@@ -28,6 +28,8 @@ class MainActivity : ComponentActivity() {
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Swap the black launch screen for the normal theme once the app is ready.
+        setTheme(R.style.Theme_ApexDrive)
         super.onCreate(savedInstanceState)
         // Dashboard stays on while driving, full screen.
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)

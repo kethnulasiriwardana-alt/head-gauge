@@ -24,11 +24,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -41,6 +44,7 @@ import com.fortechz.apexdrive.logic.SunCalc
 import com.fortechz.apexdrive.logic.buildDash
 import com.fortechz.apexdrive.logic.fmt1
 import com.fortechz.apexdrive.ui.components.Dot
+import com.fortechz.apexdrive.ui.components.GpsIcon
 import com.fortechz.apexdrive.ui.components.Label
 import com.fortechz.apexdrive.ui.components.Pill
 import com.fortechz.apexdrive.ui.screens.DriveScreen
@@ -48,7 +52,7 @@ import com.fortechz.apexdrive.ui.screens.FuelScreen
 import com.fortechz.apexdrive.ui.screens.RemindersScreen
 import com.fortechz.apexdrive.ui.screens.SettingsScreen
 import com.fortechz.apexdrive.ui.screens.TripsScreen
-import com.fortechz.apexdrive.ui.theme.Anton
+import com.fortechz.apexdrive.ui.theme.DashFont
 import com.fortechz.apexdrive.ui.theme.ApexTheme
 import com.fortechz.apexdrive.ui.theme.DayPalette
 import com.fortechz.apexdrive.ui.theme.LocalPalette
@@ -111,8 +115,8 @@ private fun TopBar(tab: Tab, now: Long, onTab: (Tab) -> Unit) {
     Row(Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
             "MITSUBISHI",
-            color = p.accent,
-            style = TextStyle(fontFamily = Anton, fontSize = 24.sp, letterSpacing = 4.sp),
+            color = p.text,
+            style = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold, fontSize = 20.sp, letterSpacing = 6.sp),
         )
         Spacer(Modifier.weight(1f))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -121,7 +125,7 @@ private fun TopBar(tab: Tab, now: Long, onTab: (Tab) -> Unit) {
         Spacer(Modifier.weight(1f))
         Text(
             SimpleDateFormat("HH:mm", Locale.US).format(Date(now)),
-            color = p.text, style = TextStyle(fontFamily = Anton, fontSize = 32.sp),
+            color = p.text, style = TextStyle(fontFamily = DashFont, fontWeight = FontWeight.Medium, fontSize = 32.sp),
         )
     }
 }
@@ -137,7 +141,7 @@ private fun BottomBar(d: DashData, mode: ThemeMode, night: Boolean, onMode: (The
                 d.tripActive -> p.green to "TRIP ${SimpleDateFormat("HH:mm", Locale.US).format(Date(d.tripStart))} · ${fmt1(d.tripKm)} KM"
                 else -> p.muted to "READY · TRIP STARTS WHEN YOU DRIVE"
             }
-            Dot(color, blink = !d.gpsFix)
+            GpsIcon(color, blink = !d.gpsFix)
             Spacer(Modifier.width(10.dp))
             Label(text)
         }
@@ -150,10 +154,10 @@ private fun BottomBar(d: DashData, mode: ThemeMode, night: Boolean, onMode: (The
             Spacer(Modifier.width(20.dp))
             Text(
                 buildAnnotatedString {
-                    withStyle(SpanStyle(color = p.accent)) { append(if (night) "NIGHT" else "DAY") }
-                    withStyle(SpanStyle(color = p.text)) { append(" · ${mode.name}") }
+                    withStyle(SpanStyle(color = p.text)) { append(if (night) "NIGHT" else "DAY") }
+                    withStyle(SpanStyle(color = p.muted)) { append("  ${mode.name}") }
                 },
-                style = TextStyle(fontFamily = Anton, fontSize = 24.sp, letterSpacing = 3.sp),
+                style = TextStyle(fontFamily = DashFont, fontWeight = FontWeight.Medium, fontSize = 22.sp, letterSpacing = 1.sp),
             )
             Spacer(Modifier.width(20.dp))
             RoundArrow("▶") { onMode(modes[(idx + 1) % modes.size]) }
@@ -179,11 +183,11 @@ private fun RoundArrow(symbol: String, onClick: () -> Unit) {
     val p = LocalPalette.current
     Box(
         Modifier.size(38.dp)
-            .background(p.tileBottom, CircleShape)
-            .border(1.5.dp, p.pillBorder, CircleShape)
+            .background(Brush.verticalGradient(listOf(p.tileHighlight, p.tileTop, p.tileBottom)), CircleShape)
+            .border(1.dp, p.pillBorder, CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(symbol, color = if (p.isNight) p.accent else Color.White, fontSize = 13.sp)
+        Text(symbol, color = p.text, fontSize = 13.sp)
     }
 }

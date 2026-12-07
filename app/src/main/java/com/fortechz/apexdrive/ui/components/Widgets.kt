@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -28,14 +29,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.fortechz.apexdrive.ui.theme.Anton
+import com.fortechz.apexdrive.R
+import com.fortechz.apexdrive.ui.theme.DashFont
 import com.fortechz.apexdrive.ui.theme.LocalPalette
 
 @Composable
@@ -43,14 +47,14 @@ fun Label(text: String, color: Color? = null, size: TextUnit = 12.sp, modifier: 
     val p = LocalPalette.current
     Text(
         text, modifier = modifier, color = color ?: p.muted,
-        style = TextStyle(fontSize = size, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.8.sp),
+        style = TextStyle(fontSize = size, fontWeight = FontWeight.Medium, letterSpacing = 1.sp),
     )
 }
 
 @Composable
 fun Big(text: String, color: Color? = null, size: TextUnit = 28.sp, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
-    Text(text, modifier = modifier, color = color ?: p.value, style = TextStyle(fontFamily = Anton, fontSize = size))
+    Text(text, modifier = modifier, color = color ?: p.value, style = TextStyle(fontFamily = DashFont, fontWeight = FontWeight.Medium, fontSize = size))
 }
 
 @Composable
@@ -59,7 +63,7 @@ fun Body(text: String, color: Color? = null, size: TextUnit = 14.sp, modifier: M
     Text(text, modifier = modifier, color = color ?: p.text, style = TextStyle(fontSize = size, fontWeight = FontWeight.SemiBold))
 }
 
-/** Rounded pill button; [on] fills it with the accent colour. */
+/** Rounded pill button; [on] rings it in the accent colour. */
 @Composable
 fun Pill(text: String, on: Boolean = false, color: Color? = null, onClick: () -> Unit) {
     val p = LocalPalette.current
@@ -67,33 +71,46 @@ fun Pill(text: String, on: Boolean = false, color: Color? = null, onClick: () ->
     val shape = RoundedCornerShape(20.dp)
     Box(
         Modifier
-            .background(if (on) accent else p.tileBottom, shape)
-            .border(1.5.dp, if (on) accent else p.pillBorder, shape)
+            .background(Brush.verticalGradient(listOf(p.tileTop, p.tileBottom)), shape)
+            .border(if (on) 2.dp else 1.dp, if (on) accent else p.pillBorder, shape)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text, color = if (on) Color.White else p.muted,
-            style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp),
+            text, color = if (on) p.text else p.muted,
+            style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.sp),
         )
     }
 }
 
 @Composable
 fun Dot(color: Color, blink: Boolean = false) {
-    if (blink) {
-        // Fades on and off about once a second to show something needs attention.
-        val alpha by rememberInfiniteTransition(label = "dotBlink").animateFloat(
-            initialValue = 1f,
-            targetValue = 0.15f,
-            animationSpec = infiniteRepeatable(tween(500, easing = LinearEasing), RepeatMode.Reverse),
-            label = "dotAlpha",
-        )
-        Box(Modifier.size(9.dp).alpha(alpha).background(color, CircleShape))
-    } else {
-        Box(Modifier.size(9.dp).background(color, CircleShape))
-    }
+    Box(Modifier.size(9.dp).alpha(blinkAlpha(blink)).background(color, CircleShape))
+}
+
+/** GPS crosshair icon for the GPS signal light. Blinks while there's no GPS signal. */
+@Composable
+fun GpsIcon(color: Color, blink: Boolean = false) {
+    Icon(
+        painter = painterResource(R.drawable.ic_gps),
+        contentDescription = if (blink) "No GPS signal" else "GPS connected",
+        tint = color,
+        modifier = Modifier.size(20.dp).alpha(blinkAlpha(blink)),
+    )
+}
+
+/** 1 when steady; when [blink] is on, fades on and off about once a second. */
+@Composable
+private fun blinkAlpha(blink: Boolean): Float {
+    if (!blink) return 1f
+    val alpha by rememberInfiniteTransition(label = "blink").animateFloat(
+        initialValue = 1f,
+        targetValue = 0.15f,
+        animationSpec = infiniteRepeatable(tween(500, easing = LinearEasing), RepeatMode.Reverse),
+        label = "blinkAlpha",
+    )
+    return alpha
 }
 
 /** Card used on the list screens. */

@@ -37,7 +37,7 @@ fun DriveScreen(d: DashData) {
                 valueText = fmt0(d.speedKmh), unit = "km/h", bigSize = 62f,
                 zones = listOf(Zone(180.0, 220.0, ZoneKind.RED)),
                 sub = if (!d.gpsFix) "NO GPS" else if (over) "OVER LIMIT ${d.speedLimit}" else "LIMIT ${d.speedLimit}",
-                subColor = if (!d.gpsFix) p.yellow else if (over) p.red else p.green,
+                subColor = if (!d.gpsFix) p.yellow else if (over) p.red else p.muted,
                 modifier = cell.weight(1f),
             )
 
@@ -45,7 +45,7 @@ fun DriveScreen(d: DashData) {
             val delta = d.economyDeltaPct
             val (ecoSub, ecoColor) = when {
                 d.economyAlert -> "▼ ECONOMY DROP · CHECK CAR" to p.yellow
-                delta != null && delta >= 0 -> "▲ ${fmt0(delta)}% VS AVG" to p.green
+                delta != null && delta >= 0 -> "▲ ${fmt0(delta)}% VS AVG" to p.muted
                 delta != null -> "▼ ${fmt0(abs(delta))}% VS AVG" to p.yellow
                 d.hasRealEconomy -> "YOUR AVERAGE" to p.muted
                 else -> "ESTIMATE · ADD FILL-UPS" to p.muted
@@ -92,7 +92,7 @@ fun DriveScreen(d: DashData) {
 
             // ACCEL / BRAKE
             val scoreColor = when {
-                d.score >= 80 -> p.green
+                d.score >= 80 -> p.muted
                 d.score >= 60 -> p.yellow
                 else -> p.red
             }

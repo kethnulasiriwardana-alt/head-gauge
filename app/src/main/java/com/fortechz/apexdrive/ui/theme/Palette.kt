@@ -6,17 +6,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import com.fortechz.apexdrive.R
 
-/** All colours for one look. Day = black with white gauges; Night = dimmed, red-lit. */
+/** All colours for one look: factory-style black, white and grey, with red kept for warnings. */
 data class DashPalette(
     val isNight: Boolean,
     val bg: Color,
     val tileTop: Color,
     val tileBottom: Color,
     val tileBorder: Color,
+    /** Light edge along the top of each tile, for the glossy bevel. */
+    val tileHighlight: Color,
     val track: Color,
     val fill: List<Color>,
     val pointer: Color,
@@ -41,58 +41,62 @@ data class DashPalette(
 val DayPalette = DashPalette(
     isNight = false,
     bg = Color(0xFF000000),
-    tileTop = Color(0xFF1A1A1A),
-    tileBottom = Color(0xFF050505),
-    tileBorder = Color(0xFF3A3A3A),
-    track = Color(0xFF141414),
-    fill = listOf(Color(0xFF5A5A5A), Color(0xFFD9D9D9), Color(0xFFFFFFFF)),
+    tileTop = Color(0xFF2A2B2D),
+    tileBottom = Color(0xFF060606),
+    tileBorder = Color(0xFF1E1F21),
+    tileHighlight = Color(0xFF707276),
+    track = Color(0xFF101011),
+    fill = listOf(Color(0xFF2E2F31), Color(0xFF9A9CA0), Color(0xFFFFFFFF)),
     pointer = Color(0xFFFFFFFF),
-    tick = Color(0xFFFFFFFF),
-    label = Color(0xFFFFFFFF),
+    tick = Color(0xFFE8E8E8),
+    label = Color(0xFFE8E8E8),
     value = Color(0xFFFFFFFF),
-    unit = Color(0xFFBDBDBD),
-    title = Color(0xFFFFFFFF),
+    unit = Color(0xFFD0D0D0),
+    title = Color(0xFFE8E8E8),
     text = Color(0xFFFFFFFF),
-    muted = Color(0xFF9A9A9A),
-    accent = Color(0xFFFF2A2A),
-    red = Color(0xFFFF2A2A),
-    yellow = Color(0xFFFFC21A),
-    green = Color(0xFF22D36B),
-    barUp = Color(0xFFFFFFFF),
-    barDown = Color(0xFFBDBDBD),
-    pillBorder = Color(0xFF3C3C3C),
+    muted = Color(0xFF8C8E92),
+    accent = Color(0xFFE60012),
+    red = Color(0xFFE3262B),
+    yellow = Color(0xFFE08A2C),
+    green = Color(0xFF3FB96B),
+    barUp = Color(0xFFE8E8E8),
+    barDown = Color(0xFF8C8E92),
+    pillBorder = Color(0xFF3A3B3E),
     glow = null,
 )
 
+/** Same look, dimmed so it doesn't dazzle at night. */
 val NightPalette = DashPalette(
     isNight = true,
     bg = Color(0xFF000000),
-    tileTop = Color(0xFF0E0708),
-    tileBottom = Color(0xFF030102),
-    tileBorder = Color(0xFF2A1214),
-    track = Color(0xFF0D0607),
-    fill = listOf(Color(0xFF3A0507), Color(0xFFA5121A), Color(0xFFE8323A)),
-    pointer = Color(0xFFF0D6D8),
-    tick = Color(0xFF8A6A6D),
-    label = Color(0xFFA88A8D),
-    value = Color(0xFFEFD9DA),
-    unit = Color(0xFF8A6A6D),
-    title = Color(0xFFB8999C),
-    text = Color(0xFFE6C9CB),
-    muted = Color(0xFF7A5A5D),
-    accent = Color(0xFFE0262C),
-    red = Color(0xFFE0262C),
-    yellow = Color(0xFFC99A1C),
-    green = Color(0xFF1FA85A),
-    barUp = Color(0xFFC0393F),
-    barDown = Color(0xFF7E2A2E),
-    pillBorder = Color(0xFF2E1618),
-    glow = Color(0x8CE0262C),
+    tileTop = Color(0xFF17181A),
+    tileBottom = Color(0xFF030303),
+    tileBorder = Color(0xFF141415),
+    tileHighlight = Color(0xFF3C3D40),
+    track = Color(0xFF0A0A0B),
+    fill = listOf(Color(0xFF1C1D1F), Color(0xFF606266), Color(0xFFBDBEC0)),
+    pointer = Color(0xFFBDBEC0),
+    tick = Color(0xFF9A9B9E),
+    label = Color(0xFF9A9B9E),
+    value = Color(0xFFCFD0D2),
+    unit = Color(0xFF8A8B8E),
+    title = Color(0xFF9A9B9E),
+    text = Color(0xFFC4C5C7),
+    muted = Color(0xFF606266),
+    accent = Color(0xFFB8101A),
+    red = Color(0xFFB8282C),
+    yellow = Color(0xFFA8661F),
+    green = Color(0xFF2E8A50),
+    barUp = Color(0xFF9A9B9E),
+    barDown = Color(0xFF55575A),
+    pillBorder = Color(0xFF26272A),
+    glow = null,
 )
 
 val LocalPalette = staticCompositionLocalOf { DayPalette }
 
-val Anton = FontFamily(Font(R.font.anton))
+/** Clean sans-serif, like a factory display. */
+val DashFont = FontFamily.SansSerif
 
 @Composable
 fun ApexTheme(palette: DashPalette, content: @Composable () -> Unit) {
