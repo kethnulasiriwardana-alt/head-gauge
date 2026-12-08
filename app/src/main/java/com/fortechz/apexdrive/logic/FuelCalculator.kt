@@ -10,12 +10,12 @@ import com.fortechz.apexdrive.data.TripEntity
  * odometer divided by all litres added (including any partial fills in between) is the
  * true km/L for that stretch.
  *
- * Between fill-ups the app estimates live economy from that real figure, adjusted for how
- * the current trip is being driven (speed band and harsh events), plus idle burn.
+ * Between fill-ups, fuel burned is worked out second by second by [LancerFuelModel], then
+ * scaled by [calibration] so it matches what your own car really takes at the pump.
  */
 object FuelCalculator {
 
-    data class Segment(val endTime: Long, val km: Double, val litres: Double) {
+    data class Segment(val startTime: Long, val endTime: Long, val km: Double, val litres: Double) {
         val kmPerL: Double get() = km / litres
     }
 
@@ -31,7 +31,7 @@ object FuelCalculator {
             litresSince += f.litres
             if (f.fullTank) {
                 val km = f.odometerKm - lastFull.odometerKm
-                if (km > 0 && litresSince > 0) out += Segment(f.time, km, litresSince)
+                if (km > 0 && litresSince > 0) out += Segment(lastFull.time, f.time, km, litresSince)
                 lastFull = f
                 litresSince = 0.0
             }
@@ -55,53 +55,40 @@ object FuelCalculator {
     }
 
     /**
-     * Multiplier on the base km/L for the way the car is being driven right now.
-     * Steady 40–90 km/h is the most efficient; crawling traffic and very high speed cost fuel,
-     * and every harsh brake or launch wastes a little.
+     * How far your car differs from the stock Lancer 1.6 model: real litres pumped divided by
+     * what the model said was burned, over the last few full-to-full tanks. 1.0 = exactly as
+     * modelled; 1.1 = your car uses 10% more (AC always on, tyres, traffic, an older engine…).
+     * Kept within ±35% so one badly logged fill-up can't wreck it.
      */
-    fun drivingFactor(avgMovingSpeedKmh: Double, harshEvents: Int): Double {
-        val band = when {
-            avgMovingSpeedKmh <= 0.0 -> 1.0
-            avgMovingSpeedKmh < 20 -> 0.82
-            avgMovingSpeedKmh < 40 -> 0.93
-            avgMovingSpeedKmh <= 90 -> 1.05
-            avgMovingSpeedKmh <= 110 -> 0.97
-            else -> 0.88
+    fun calibration(segments: List<Segment>, trips: List<TripEntity>, n: Int = 5): Double {
+        var real = 0.0
+        var model = 0.0
+        for (seg in segments.takeLast(n)) {
+            val m = trips.filter { it.startTime >= seg.startTime && it.startTime < seg.endTime }.sumOf { it.fuelUsedL }
+            if (m < 1.0) continue   // drives not logged for most of that tank
+            real += seg.litres
+            model += m
         }
-        return (band - 0.015 * harshEvents).coerceIn(0.6, 1.1)
-    }
-
-    /** Estimated litres used for a trip so far. */
-    fun tripFuel(
-        distanceKm: Double,
-        movingSec: Long,
-        idleSec: Long,
-        harshEvents: Int,
-        baseKmPerL: Double,
-        idleLitresPerHour: Double,
-    ): Double {
-        val avgMoving = if (movingSec > 0) distanceKm / (movingSec / 3600.0) else 0.0
-        val kmPerL = baseKmPerL * drivingFactor(avgMoving, harshEvents)
-        val driving = if (kmPerL > 0) distanceKm / kmPerL else 0.0
-        val idle = idleSec / 3600.0 * idleLitresPerHour
-        return driving + idle
+        return if (model > 0) (real / model).coerceIn(0.65, 1.35) else 1.0
     }
 
     /**
      * Litres left in the tank: start from the last full fill-up, add partial fills after it,
      * subtract fuel estimated for every trip since then. Null until a full fill-up is logged.
+     * [calibration] scales the model's trip litres to your car.
      */
     fun litresInTank(
         fills: List<FillUpEntity>,
         trips: List<TripEntity>,
         currentTripFuel: Double,
         tankCapacityL: Double,
+        calibration: Double = 1.0,
     ): Double? {
         val sorted = fills.sortedBy { it.time }
         val lastFull = sorted.lastOrNull { it.fullTank } ?: return null
         var litres = tankCapacityL
         sorted.filter { it.time > lastFull.time }.forEach { litres += it.litres }
-        val used = trips.filter { it.startTime >= lastFull.time }.sumOf { it.fuelUsedL } + currentTripFuel
+        val used = trips.filter { it.startTime >= lastFull.time }.sumOf { it.fuelUsedL } * calibration + currentTripFuel
         return (litres - used).coerceIn(0.0, tankCapacityL)
     }
 }

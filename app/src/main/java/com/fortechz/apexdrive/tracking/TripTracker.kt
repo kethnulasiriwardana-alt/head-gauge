@@ -2,6 +2,7 @@ package com.fortechz.apexdrive.tracking
 
 import android.location.Location
 import android.os.SystemClock
+import com.fortechz.apexdrive.logic.LancerFuelModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -21,6 +22,8 @@ data class LiveState(
     val maxSpeedKmh: Double = 0.0,
     val harshBrakes: Int = 0,
     val harshAccels: Int = 0,
+    /** Litres burned this drive, from [LancerFuelModel] (before fill-up calibration). */
+    val fuelL: Double = 0.0,
     val lat: Double? = null,
     val lon: Double? = null,
 ) {
@@ -62,6 +65,9 @@ object TripTracker {
 
     private val _state = MutableStateFlow(LiveState())
     val state: StateFlow<LiveState> = _state.asStateFlow()
+
+    /** Idle burn in L/h, kept in step with the setting by the tracking service. */
+    @Volatile var idleLitresPerHour = 0.8
 
     private val _speed = MutableStateFlow(0.0)
     /** km/h, updated on every GPS fix. */
@@ -134,7 +140,7 @@ object TripTracker {
             } else aboveStartSince = 0L
             if (aboveStartSince != 0L && fixTime - aboveStartSince >= START_MS) {
                 s = s.copy(tripActive = true, tripStart = now, distanceKm = 0.0, movingSec = 0, idleSec = 0,
-                    maxSpeedKmh = speedKmh, harshBrakes = 0, harshAccels = 0)
+                    maxSpeedKmh = speedKmh, harshBrakes = 0, harshAccels = 0, fuelL = 0.0)
                 movingMs = 0; idleMs = 0
                 stoppedSince = null
             }
@@ -148,7 +154,9 @@ object TripTracker {
             if (dt in 0.0..10.0) {
                 val ms = (dt * 1000).toLong()
                 if (speedKmh < STOP_SPEED_KMH) idleMs += ms else movingMs += ms
-                s = s.copy(movingSec = movingMs / 1000, idleSec = idleMs / 1000)
+                // Fuel for this slice of time, from speed and (smoothed) acceleration.
+                val lph = LancerFuelModel.litresPerHour(speedMs, smoothG * 9.81, idleLitresPerHour)
+                s = s.copy(movingSec = movingMs / 1000, idleSec = idleMs / 1000, fuelL = s.fuelL + lph * dt / 3600.0)
             }
             if (speedKmh > s.maxSpeedKmh) s = s.copy(maxSpeedKmh = speedKmh)
 
@@ -162,7 +170,10 @@ object TripTracker {
                 if (now - since >= STOP_TIMEOUT_MS) {
                     // Parked: the final stop isn't idling in traffic, so take it back off.
                     val parkedSec = (now - since) / 1000
-                    val finished = s.copy(idleSec = (s.idleSec - parkedSec).coerceAtLeast(0))
+                    val finished = s.copy(
+                        idleSec = (s.idleSec - parkedSec).coerceAtLeast(0),
+                        fuelL = (s.fuelL - parkedSec / 3600.0 * idleLitresPerHour).coerceAtLeast(0.0),
+                    )
                     publish(resetTrip(s))
                     rememberFix(loc, accurate, fixTime, speedMs)
                     if (finished.distanceKm >= MIN_TRIP_KM) onTripEnd(finished, since)
@@ -197,7 +208,7 @@ object TripTracker {
         stoppedSince = null
         movingMs = 0; idleMs = 0
         return s.copy(tripActive = false, tripStart = 0, distanceKm = 0.0, movingSec = 0, idleSec = 0,
-            maxSpeedKmh = 0.0, harshBrakes = 0, harshAccels = 0)
+            maxSpeedKmh = 0.0, harshBrakes = 0, harshAccels = 0, fuelL = 0.0)
     }
 
     /** Manually end the current trip (e.g. from the Trips screen). */
@@ -231,7 +242,7 @@ object TripTracker {
             .put("savedAt", System.currentTimeMillis())
             .put("start", s.tripStart).put("km", s.distanceKm)
             .put("moving", s.movingSec).put("idle", s.idleSec)
-            .put("max", s.maxSpeedKmh).put("hb", s.harshBrakes).put("ha", s.harshAccels)
+            .put("max", s.maxSpeedKmh).put("hb", s.harshBrakes).put("ha", s.harshAccels).put("fuel", s.fuelL)
             .toString()
     }
 
@@ -247,6 +258,7 @@ object TripTracker {
             maxSpeedKmh = o.getDouble("max"),
             harshBrakes = o.getInt("hb"),
             harshAccels = o.getInt("ha"),
+            fuelL = o.optDouble("fuel", 0.0),
         ) to o.getLong("savedAt")
     }.getOrNull()
 
@@ -259,7 +271,7 @@ object TripTracker {
         publish(cur.copy(
             tripActive = true, tripStart = saved.tripStart, distanceKm = saved.distanceKm,
             movingSec = saved.movingSec, idleSec = saved.idleSec, maxSpeedKmh = saved.maxSpeedKmh,
-            harshBrakes = saved.harshBrakes, harshAccels = saved.harshAccels,
+            harshBrakes = saved.harshBrakes, harshAccels = saved.harshAccels, fuelL = saved.fuelL,
         ))
         stoppedSince = null
     }

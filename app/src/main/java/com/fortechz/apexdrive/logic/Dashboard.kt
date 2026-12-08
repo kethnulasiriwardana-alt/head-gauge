@@ -53,8 +53,12 @@ data class DashData(
     val hasRealEconomy: Boolean,
     val economyDeltaPct: Double?,
     val economyAlert: Boolean,
+    /** Cost of the fuel used since the last fill-up (or this drive, before any fill-up is logged). */
     val tripCost: Double,
     val tripFuelL: Double,
+    /** True once a fill-up is logged: the trip figures then run from that fill-up. */
+    val sinceFill: Boolean,
+    val lastFillTime: Long?,
     val fuelPct: Double?,
     val rangeKm: Double?,
     val accelG: Double,
@@ -78,14 +82,28 @@ class FuelHistory(
     val economyAlert: Boolean,
     /** Litres in the tank before subtracting the current trip; null until a full fill-up. */
     val litresBeforeTrip: Double?,
+    /** Scales the Lancer model's litres to this car; 1.0 until full-tank fill-ups say otherwise. */
+    val calibration: Double,
+    /** The latest fill-up of any kind (full or partial); the "trip" runs from here. */
+    val lastFillTime: Long?,
+    /** Km and estimated litres of the saved drives since that fill-up. */
+    val kmSinceFill: Double,
+    val fuelSinceFill: Double,
 )
 
 fun fuelHistory(fills: List<FillUpEntity>, trips: List<TripEntity>, s: AppSettings): FuelHistory {
     val segs = FuelCalculator.segments(fills)
+    val cal = FuelCalculator.calibration(segs, trips)
+    val lastFill = fills.maxOfOrNull { it.time }
+    val since = if (lastFill != null) trips.filter { it.startTime >= lastFill } else emptyList()
     return FuelHistory(
         realKmPerL = FuelCalculator.averageKmPerL(segs),
         economyAlert = FuelCalculator.economyDropped(segs),
-        litresBeforeTrip = FuelCalculator.litresInTank(fills, trips, 0.0, s.tankCapacityL),
+        litresBeforeTrip = FuelCalculator.litresInTank(fills, trips, 0.0, s.tankCapacityL, cal),
+        calibration = cal,
+        lastFillTime = lastFill,
+        kmSinceFill = since.sumOf { it.distanceKm },
+        fuelSinceFill = since.sumOf { it.fuelUsedL } * cal,
     )
 }
 
@@ -100,12 +118,18 @@ fun buildDash(
     val real = h.realKmPerL
     val base = real ?: s.defaultKmPerL
 
-    val tripFuel = if (live.tripActive) FuelCalculator.tripFuel(
-        live.distanceKm, live.movingSec, live.idleSec, live.harshEvents, base, s.idleLitresPerHour
-    ) else 0.0
+    // Litres this drive: the Lancer model's running total, tuned to this car.
+    val tripFuel = if (live.tripActive) live.fuelL * h.calibration else 0.0
 
-    val kmPerL = if (live.tripActive && tripFuel > 0.05) live.distanceKm / tripFuel else base
-    val delta = if (live.tripActive && tripFuel > 0.05) (kmPerL / base - 1) * 100 else null
+    // The "trip" is everything since the last fill-up: saved drives plus the one in progress.
+    // Before any fill-up is logged it's just the drive in progress.
+    val liveKm = if (live.tripActive) live.distanceKm else 0.0
+    val sinceFill = h.lastFillTime != null
+    val km = if (sinceFill) h.kmSinceFill + liveKm else liveKm
+    val fuel = if (sinceFill) h.fuelSinceFill + tripFuel else tripFuel
+
+    val kmPerL = if (fuel > 0.05) km / fuel else base
+    val delta = if (fuel > 0.05) (kmPerL / base - 1) * 100 else null
 
     val litres = h.litresBeforeTrip?.let { (it - tripFuel).coerceIn(0.0, s.tankCapacityL) }
     val odo = s.odometerKm + if (live.tripActive) live.distanceKm else 0.0
@@ -120,8 +144,10 @@ fun buildDash(
         hasRealEconomy = real != null,
         economyDeltaPct = delta,
         economyAlert = h.economyAlert,
-        tripCost = tripFuel * s.fuelPricePerL,
-        tripFuelL = tripFuel,
+        tripCost = fuel * s.fuelPricePerL,
+        tripFuelL = fuel,
+        sinceFill = sinceFill,
+        lastFillTime = h.lastFillTime,
         fuelPct = litres?.let { it / s.tankCapacityL * 100 },
         rangeKm = litres?.let { it * base },
         accelG = live.accelG,
@@ -131,7 +157,7 @@ fun buildDash(
         gpsFix = live.gpsFix,
         tripActive = live.tripActive,
         tripStart = live.tripStart,
-        tripKm = live.distanceKm,
+        tripKm = km,
         odometerKm = odo,
         nextReminder = next,
     )

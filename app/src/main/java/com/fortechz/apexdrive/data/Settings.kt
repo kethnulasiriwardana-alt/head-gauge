@@ -9,10 +9,10 @@ import kotlinx.coroutines.flow.asStateFlow
 enum class ThemeMode { AUTO, DAY, NIGHT }
 
 data class AppSettings(
-    val tankCapacityL: Double = 40.0,
+    val tankCapacityL: Double = 60.0,
     val fuelPricePerL: Double = 299.0,
-    /** Used until two full-tank fill-ups give a real figure. */
-    val defaultKmPerL: Double = 12.0,
+    /** For the range readout until two full-tank fill-ups give a real figure (Lancer 1.6, mixed driving). */
+    val defaultKmPerL: Double = 12.5,
     /** Fuel burned while idling, litres per hour. */
     val idleLitresPerHour: Double = 0.8,
     val odometerKm: Double = 0.0,

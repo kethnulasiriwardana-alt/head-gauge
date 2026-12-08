@@ -67,11 +67,11 @@ fun SettingsScreen(
                     NumberField("Speed limit alert (km/h)", limit, { limit = it; saved = false }, Modifier.weight(1f), decimal = false)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    NumberField("Starting km/L estimate", kmL, { kmL = it; saved = false }, Modifier.weight(1f))
+                    NumberField("Range km/L (until fill-ups)", kmL, { kmL = it; saved = false }, Modifier.weight(1f))
                     NumberField("Idle burn (L/hour)", idle, { idle = it; saved = false }, Modifier.weight(1f))
                 }
                 Spacer(Modifier.height(6.dp))
-                Body("The km/L estimate is only used until two full-tank fill-ups give your real figure.", p.muted, 12.sp)
+                Body("Fuel use is worked out from a Mitsubishi Lancer 1.6 model (speed, acceleration, idling), then tuned to your car by each full-tank fill-up. The km/L figure is only used for range until then.", p.muted, 12.sp)
                 Spacer(Modifier.height(10.dp))
                 Pill(if (saved) "SAVED ✓" else "SAVE", on = true) {
                     onSave { cur ->
@@ -102,16 +102,8 @@ fun SettingsScreen(
                 Spacer(Modifier.height(8.dp))
                 Body("AUTO switches to night mode at sunset, worked out from your GPS position.", p.muted, 12.sp)
             }
-            Section("NEW TRIPS ARE") {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Pill("PERSONAL", on = !s.businessByDefault) { onSave { it.copy(businessByDefault = false) } }
-                    Pill("BUSINESS", on = s.businessByDefault) { onSave { it.copy(businessByDefault = true) } }
-                }
-                Spacer(Modifier.height(8.dp))
-                Body("You can still switch any trip on the Trips page.", p.muted, 12.sp)
-            }
-            Section("TRIP LOGGING") {
-                Body("Logging runs in the background and starts by itself when the car moves.", p.muted, 12.sp)
+            Section("GPS LOGGING") {
+                Body("Logging runs in the background and counts every km you drive until the next fill-up.", p.muted, 12.sp)
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Pill("RESTART LOGGING", on = true, onClick = onStartTracking)

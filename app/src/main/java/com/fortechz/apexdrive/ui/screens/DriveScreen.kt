@@ -81,7 +81,11 @@ fun DriveScreen(d: DashData, speed: StateFlow<Double>) {
                 labels = (0..4).map { fmtShort(costMax * it / 4) },
                 valueText = fmt0(d.tripCost), unit = "LKR",
                 zones = listOf(Zone(0.0, costMax * 0.25, ZoneKind.GREEN), Zone(costMax * 0.75, costMax, ZoneKind.RED)),
-                sub = if (d.tripActive) "THIS TRIP · ${fmt1(d.tripFuelL)} L" else "NO TRIP YET",
+                sub = when {
+                    d.sinceFill -> "SINCE FILL-UP · ${fmt0(d.tripKm)} KM"
+                    d.tripActive -> "THIS DRIVE · LOG A FILL-UP"
+                    else -> "LOG A FILL-UP"
+                },
                 modifier = cell.weight(1f),
             )
         }

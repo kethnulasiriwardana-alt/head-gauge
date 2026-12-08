@@ -2,17 +2,13 @@ package com.fortechz.apexdrive.tracking
 
 import com.fortechz.apexdrive.ApexApp
 import com.fortechz.apexdrive.data.TripEntity
-import com.fortechz.apexdrive.logic.FuelCalculator
 
 /** Turns a finished live trip into a saved row and moves the odometer on. */
 object TripSaver {
     suspend fun save(app: ApexApp, s: LiveState, endTime: Long) {
         val settings = app.settings.current
-        val fills = app.db.fillUps().allOnce()
-        val base = FuelCalculator.averageKmPerL(FuelCalculator.segments(fills)) ?: settings.defaultKmPerL
-        val fuel = FuelCalculator.tripFuel(
-            s.distanceKm, s.movingSec, s.idleSec, s.harshEvents, base, settings.idleLitresPerHour
-        )
+        // Stored as the Lancer model's raw figure; fill-ups calibrate it when it's shown.
+        val fuel = s.fuelL
         val durationSec = ((endTime - s.tripStart) / 1000).coerceAtLeast(1)
         val avg = if (s.movingSec > 0) s.distanceKm / (s.movingSec / 3600.0) else 0.0
         app.db.trips().insert(

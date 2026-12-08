@@ -57,7 +57,6 @@ import com.fortechz.apexdrive.ui.screens.FuelScreen
 import com.fortechz.apexdrive.ui.screens.PerfScreen
 import com.fortechz.apexdrive.ui.screens.RemindersScreen
 import com.fortechz.apexdrive.ui.screens.SettingsScreen
-import com.fortechz.apexdrive.ui.screens.TripsScreen
 import com.fortechz.apexdrive.ui.theme.DashFont
 import com.fortechz.apexdrive.ui.theme.ApexTheme
 import com.fortechz.apexdrive.ui.theme.DayPalette
@@ -67,7 +66,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-enum class Tab(val label: String) { DRIVE("DRIVE"), PERF("0–100"), TRIPS("TRIPS"), FUEL("FUEL"), SERVICE("SERVICE"), DOCS("DOCS"), SETTINGS("SETTINGS") }
+enum class Tab(val label: String) { DRIVE("DRIVE"), PERF("0–100"), FUEL("FUEL"), SERVICE("SERVICE"), DOCS("DOCS"), SETTINGS("SETTINGS") }
 
 @Composable
 fun AppRoot(vm: MainViewModel, onStartTracking: () -> Unit) {
@@ -100,7 +99,6 @@ fun AppRoot(vm: MainViewModel, onStartTracking: () -> Unit) {
                 when (tab) {
                     Tab.DRIVE -> DriveScreen(dash, vm.speed)
                     Tab.PERF -> PerfTab(vm, live.gpsFix)
-                    Tab.TRIPS -> TripsScreen(dash, trips, vm::toggleBusiness, vm::deleteTrip, vm::endTrip)
                     Tab.FUEL -> FuelScreen(dash, settings, fills, { o, l, pr, f -> vm.addFill(o, l, pr, f) }, vm::deleteFill)
                     Tab.SERVICE, Tab.DOCS -> RemindersScreen(
                         category = if (tab == Tab.SERVICE) ReminderCategory.SERVICE else ReminderCategory.DOCUMENT,
@@ -158,8 +156,10 @@ private fun BottomBar(d: DashData, satsFlow: StateFlow<SatInfo>, mode: ThemeMode
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             val (color, text) = when {
                 !d.gpsFix -> p.yellow to "WAITING FOR GPS"
-                d.tripActive -> p.green to "TRIP ${SimpleDateFormat("HH:mm", Locale.US).format(Date(d.tripStart))} · ${fmt1(d.tripKm)} KM"
-                else -> p.muted to "READY · TRIP STARTS WHEN YOU DRIVE"
+                d.sinceFill -> (if (d.tripActive) p.green else p.muted) to
+                    "${fmt1(d.tripKm)} KM SINCE FILL-UP ${SimpleDateFormat("d MMM", Locale.US).format(Date(d.lastFillTime ?: 0L))}".uppercase()
+                d.tripActive -> p.green to "DRIVING · ${fmt1(d.tripKm)} KM"
+                else -> p.muted to "READY · LOG A FILL-UP ON THE FUEL PAGE"
             }
             GpsIcon(color, blink = !d.gpsFix)
             Spacer(Modifier.width(8.dp))

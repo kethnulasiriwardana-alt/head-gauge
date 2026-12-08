@@ -44,6 +44,14 @@ import java.util.Date
 import java.util.Locale
 
 @Composable
+private fun Stat(value: String, label: String) {
+    Column {
+        Big(value, size = 22.sp)
+        Label(label, size = 10.sp)
+    }
+}
+
+@Composable
 fun FuelScreen(
     d: DashData,
     settings: AppSettings,
@@ -59,40 +67,80 @@ fun FuelScreen(
     val newestFirst = remember(fills) { fills.reversed() }
 
     var odo by remember { mutableStateOf(fmt0(d.odometerKm)) }
-    var litres by remember { mutableStateOf("") }
+    var amount by remember { mutableStateOf("") }
+    var inRupees by remember { mutableStateOf(false) }
     var price by remember { mutableStateOf(fmt0(settings.fuelPricePerL)) }
     var full by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
+    var saved by remember { mutableStateOf(false) }
 
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(
-            Modifier.width(320.dp).fillMaxHeight().verticalScroll(rememberScrollState()),
+            Modifier.width(340.dp).fillMaxHeight().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            Section("SINCE LAST FILL-UP") {
+                if (d.sinceFill) {
+                    Body("Filled ${SimpleDateFormat("EEE d MMM, HH:mm", Locale.US).format(Date(d.lastFillTime ?: 0L))}", p.muted, 12.sp)
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                        Stat(fmt1(d.tripKm), "KM")
+                        Stat(fmt1(d.tripFuelL), "LITRES")
+                        Stat(fmtKm(d.tripCost), "LKR")
+                        Stat(fmt1(d.kmPerL), "KM/L")
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Body("Litres and cost are estimates until your next full tank.", p.muted, 12.sp)
+                } else {
+                    Body("Log your next fill-up below. Everything you drive from then on adds up here until the fill-up after it.", p.muted, 12.sp)
+                }
+            }
             Section("ADD FILL-UP") {
-                NumberField("Odometer (km)", odo, { odo = it }, Modifier.fillMaxWidth())
-                NumberField("Litres", litres, { litres = it }, Modifier.fillMaxWidth())
-                NumberField("Price per litre (LKR)", price, { price = it }, Modifier.fillMaxWidth())
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Pill("FULL TANK", on = full) { full = true; saved = false }
+                    Pill("PARTIAL", on = !full) { full = false; saved = false }
+                }
+                Spacer(Modifier.height(6.dp))
+                Body(
+                    if (full) "Filled to the top: the gauge goes back to ${fmt0(settings.tankCapacityL)} L."
+                    else "Topped up part way: the amount is added to what's in the tank.",
+                    p.muted, 12.sp,
+                )
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Pill("FULL TANK", on = full) { full = true }
-                    Pill("PARTIAL", on = !full) { full = false }
+                    Pill("LITRES", on = !inRupees) { inRupees = false }
+                    Pill("LKR", on = inRupees) { inRupees = true }
+                }
+                NumberField(if (inRupees) "Amount paid (LKR)" else "Litres added", amount,
+                    { amount = it; saved = false }, Modifier.fillMaxWidth())
+                NumberField("Price per litre (LKR)", price, { price = it; saved = false }, Modifier.fillMaxWidth())
+                NumberField("Odometer (km)", odo, { odo = it; saved = false }, Modifier.fillMaxWidth())
+                val pr0 = price.toDoubleOrNullSafe()
+                val a0 = amount.toDoubleOrNullSafe()
+                if (a0 != null && a0 > 0 && pr0 != null && pr0 > 0) {
+                    Spacer(Modifier.height(6.dp))
+                    Body(
+                        if (inRupees) "= ${fmt1(a0 / pr0)} L" else "= ${fmtKm(a0 * pr0)} LKR",
+                        p.muted, 12.sp,
+                    )
                 }
                 Spacer(Modifier.height(10.dp))
                 error?.let { Body(it, p.red, 12.sp) }
-                Pill("SAVE FILL-UP", on = true) {
+                Pill(if (saved) "SAVED ✓" else "SAVE FILL-UP", on = true) {
                     val o = odo.toDoubleOrNullSafe()
-                    val l = litres.toDoubleOrNullSafe()
+                    val a = amount.toDoubleOrNullSafe()
                     val pr = price.toDoubleOrNullSafe()
                     error = when {
-                        o == null || o <= 0 -> "Enter the odometer reading."
-                        l == null || l <= 0 -> "Enter the litres added."
+                        a == null || a <= 0 -> if (inRupees) "Enter the amount paid." else "Enter the litres added."
                         pr == null || pr <= 0 -> "Enter the price per litre."
+                        o == null || o <= 0 -> "Enter the odometer reading."
                         else -> null
                     }
                     if (error == null) {
-                        onAdd(o!!, l!!, pr!!, full)
-                        litres = ""
+                        val l = if (inRupees) a!! / pr!! else a!!
+                        onAdd(o!!, l, pr!!, full)
+                        amount = ""
+                        saved = true
                     }
                 }
             }

@@ -6,12 +6,13 @@ import androidx.lifecycle.viewModelScope
 import com.fortechz.apexdrive.data.AppSettings
 import com.fortechz.apexdrive.data.FillUpEntity
 import com.fortechz.apexdrive.data.ReminderEntity
-import com.fortechz.apexdrive.data.TripEntity
 import com.fortechz.apexdrive.tracking.GnssMonitor
 import com.fortechz.apexdrive.tracking.PerfRun
 import com.fortechz.apexdrive.tracking.PerfTest
 import com.fortechz.apexdrive.tracking.PerfTimer
+import com.fortechz.apexdrive.tracking.LiveState
 import com.fortechz.apexdrive.tracking.TrackingService
+import com.fortechz.apexdrive.tracking.TripSaver
 import com.fortechz.apexdrive.tracking.TripTracker
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
@@ -61,7 +62,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun updateSettings(transform: (AppSettings) -> AppSettings) = app.settings.update(transform)
 
+    /**
+     * A fill-up closes the current "trip" (everything since the last fill-up) and starts the next.
+     * A drive in progress is ended and saved first, so a short stop at the pump doesn't make one
+     * drive straddle two tanks: the km before the pump count toward the tank just used.
+     */
     fun addFill(odometerKm: Double, litres: Double, price: Double, full: Boolean) = viewModelScope.launch {
+        var ended: Pair<LiveState, Long>? = null
+        TripTracker.forceEnd { s, end -> ended = s to end }
+        ended?.let { (s, end) ->
+            TrackingService.clearCheckpoint(app)
+            TripSaver.save(app, s, end)
+        }
         db.fillUps().insert(FillUpEntity(time = System.currentTimeMillis(), odometerKm = odometerKm,
             litres = litres, pricePerL = price, fullTank = full))
         // The pump receipt is the truth: sync the app odometer and fuel price to it.
@@ -87,12 +99,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
     }
-
-    fun toggleBusiness(t: TripEntity) = viewModelScope.launch { db.trips().update(t.copy(business = !t.business)) }
-
-    fun deleteTrip(t: TripEntity) = viewModelScope.launch { db.trips().delete(t) }
-
-    fun endTrip() = TrackingService.endTrip(app)
 
     fun selectPerf(t: PerfTest) = PerfTimer.select(t)
     fun armPerf() {

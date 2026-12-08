@@ -50,6 +50,7 @@ class TrackingService : Service(), LocationListener {
     private var watchdogJob: Job? = null
     private var lastPosSave = 0L
     private var lastCheckpoint: String? = null
+    private var speedAlert: SpeedAlert? = null
     private val gpsThread = HandlerThread("gps").apply { start() }
     private val gpsHandler = Handler(gpsThread.looper)
     private var provider: String? = null
@@ -71,6 +72,7 @@ class TrackingService : Service(), LocationListener {
             return
         }
 
+        speedAlert = SpeedAlert(this)
         restoreCheckpoint()
         startLocationUpdates()
 
@@ -179,7 +181,9 @@ class TrackingService : Service(), LocationListener {
     override fun onLocationChanged(location: Location) {
         lastFixAt = SystemClock.elapsedRealtime()
         GnssMonitor.onFix(lastFixAt)
+        TripTracker.idleLitresPerHour = app.settings.current.idleLitresPerHour
         TripTracker.onLocation(location, ::saveTrip)
+        speedAlert?.onSpeed(TripTracker.speed.value, app.settings.current.speedLimitKmh)
         saveLastPosition(location)
     }
 
@@ -195,6 +199,8 @@ class TrackingService : Service(), LocationListener {
     override fun onDestroy() {
         checkpointJob?.cancel()
         watchdogJob?.cancel()
+        speedAlert?.release()
+        speedAlert = null
         app.settings.putString(KEY_CHECKPOINT, TripTracker.checkpointJson())
         try { lm.removeUpdates(this) } catch (_: Exception) {}
         GnssMonitor.stop(lm)
@@ -236,6 +242,9 @@ class TrackingService : Service(), LocationListener {
                 // Some systems block starting from the background; the app will start it when opened.
             }
         }
+
+        /** Forgets the saved in-progress drive, once it has been ended and saved elsewhere. */
+        fun clearCheckpoint(app: ApexApp) = app.settings.putString(KEY_CHECKPOINT, null)
 
         fun endTrip(context: Context) {
             val i = Intent(context, TrackingService::class.java).setAction(ACTION_END_TRIP)
